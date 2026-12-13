@@ -77,7 +77,8 @@ class Calendario(Base):
     def test_la_escala_sube_si_no_hay_incidencias(self):
         self.autorizar()
         for fecha, n in {'2026-12-11': 0, '2026-12-14': 0, '2026-12-15': 30, '2026-12-16': 60,
-                         '2026-12-17': 100, '2026-12-18': 165, '2026-12-19': 0, '2026-12-21': 0}.items():
+                         '2026-12-17': 100, '2026-12-18': 165, '2026-12-19': 0, '2026-12-21': 30,
+                         '2026-12-22': 0}.items():
             antes = len(self.enviados)
             self.dia(fecha)
             self.assertEqual(len(self.enviados) - antes, n, fecha)
@@ -144,9 +145,35 @@ class Calendario(Base):
 
     def test_nada_antes_del_15_ni_despues_del_18(self):
         self.autorizar()
-        for f in ('2026-12-14', '2026-12-19', '2026-12-21', '2026-12-22', '2027-01-07'):
+        for f in ('2026-12-14', '2026-12-19', '2026-12-20', '2026-12-22', '2027-01-07'):
             self.dia(f)
         self.assertEqual(self.enviados, [])
+
+    def test_el_lunes_21_como_mucho_30_aunque_venga_de_un_dia_sin_freno(self):
+        est = C.Estado()
+        self.assertEqual(C.cupo(C.dt.date(2026, 12, 21), {'cupos': {'2026-12-18': 165}}), 30)
+        self.assertEqual(C.cupo(C.dt.date(2026, 12, 21), {'cupos': {'2026-12-15': 30}, 'incidencias': ['2026-12-15']}), 30)
+
+    def test_el_lunes_21_solo_hasta_las_11(self):
+        self.assertEqual(C.hora_tope(C.dt.date(2026, 12, 21)), C.dt.time(11, 0))
+        self.assertEqual(C.hora_tope(C.dt.date(2026, 12, 18)), C.dt.time(20, 0))
+
+    def test_el_lunes_21_primero_los_originales_y_luego_los_nuevos(self):
+        self.autorizar()
+        filas = C.leer_csv('contactos')[:20]          # 20 originales…
+        filas += [{'orden': 1000 + i, 'email': f'nuevo{i}@example.org', 'nombre': f'Nuevo {i}', 'saludo': '',
+                   'categoria': '', 'provincia': '', 'plantilla': 'corredor', 'fichero': 'tanda2'} for i in range(20)]
+        C.escribir_csv('contactos', filas, C.C_CONTACTOS)
+        est = C.Estado()                               # …de los que ya salieron los 5 primeros
+        est.registro = [{'fecha_hora': '2026-12-18T10:00:00+01:00', 'dia': '2026-12-18', 'email': f'club{i}@example.org',
+                         'plantilla': 'corredor', 'resultado': 'enviado', 'detalle': ''} for i in range(1, 6)]
+        est.control['cupos'] = {'2026-12-18': 165}
+        est.guardar()
+        self.dia('2026-12-21')
+        destinos = [d for d, _ in self.enviados]
+        self.assertEqual(len(destinos), 30)
+        self.assertEqual(destinos[:15], [f'club{i}@example.org' for i in range(6, 21)], 'primero los originales')
+        self.assertEqual(destinos[15:], [f'nuevo{i}@example.org' for i in range(15)])
 
     def test_el_viernes_sale_el_resto_si_cabe(self):
         self.autorizar()
@@ -344,6 +371,7 @@ Para: otra@example.org''')
 
     def test_respuesta_es_posible_pedido_avisa_y_no_da_de_baja(self):
         m = msg('''From: info@asocia.example.org
+To: Codylife <clubes@codylife.net>
 Subject: RE: El regalo de Reyes
 
 Queremos 40 pulseras, 20 rojas y 20 moradas.''')
@@ -361,8 +389,17 @@ Queremos 40 pulseras, 20 rojas y 20 moradas.''')
                 self.assertEqual(len(avisos), 1)
                 self.assertIn('POSIBLE PEDIDO', avisos[0][0])
                 self.assertIn('info@asocia.example.org', avisos[0][1])
-                C.tratar(est, msg('From: info@asocia.example.org\nSubject: RE: x\n\nBAJA'), CONOCIDOS, cuenta)
+                C.tratar(est, msg('From: info@asocia.example.org\nTo: clubes@codylife.net\nSubject: RE: x\n\nBAJA'), CONOCIDOS, cuenta)
                 self.assertEqual([s['motivo'] for s in est.supresion], ['baja'])
+                # Lo que va a asociaciones@ (mismo buzón) no es cosa de clubes: ni baja ni aviso.
+                C.tratar(est, msg('From: otra@example.org\nTo: asociaciones@codylife.net\nSubject: RE: x\n\nBAJA'), CONOCIDOS, cuenta)
+                C.tratar(est, msg('From: otra@example.org\nTo: asociaciones@codylife.net\nSubject: RE: x\n\nNos interesa'), CONOCIDOS, cuenta)
+                self.assertEqual([s['email'] for s in est.supresion], ['info@asocia.example.org'])
+                self.assertEqual(len(avisos), 1)
+                # Un aviso de Zoho vale aunque vaya a asociaciones@: la cuenta es la misma.
+                z = msg('From: noreply@zohoaccounts.eu\nTo: asociaciones@codylife.net\nSubject: Your account has been blocked\n\nx')
+                C.tratar(est, z, CONOCIDOS, cuenta)
+                self.assertEqual(cuenta['zoho'], 1)
         finally:
             C.avisar = antes
 
@@ -382,6 +419,7 @@ class Mensaje(unittest.TestCase):
             self.assertIsNone(m.get('Cc'))
             self.assertIsNone(m.get('Bcc'))
             self.assertEqual(m['From'], 'Codylife <clubes@codylife.net>')
+            self.assertEqual(C.CUENTA, 'asociaciones@codylife.net', 'se entra con la cuenta; clubes@ es alias')
             self.assertEqual(m['Subject'], 'El regalo de Reyes para los socios de vuestro club: desde 5,45 € por socio')
             self.assertEqual(m['List-Unsubscribe'], '<mailto:clubes@codylife.net?subject=BAJA>')
             tipos = [x.get_content_type() for x in m.walk()]
@@ -389,12 +427,20 @@ class Mensaje(unittest.TestCase):
                                      'image/jpeg', 'image/jpeg', 'image/jpeg'])
             html = m.get_body(('html',)).get_content()
             texto = m.get_body(('plain',)).get_content()
+            self.assertIn('Hola, equipo de <strong>Club Ejemplo</strong>:', html)
+            self.assertTrue(texto.startswith('Hola, equipo de Club Ejemplo:'))
             for parte in (html, texto):
-                self.assertIn('Hola, equipo de Club Ejemplo:', parte)
                 self.assertIn('BAJA', parte)
-                self.assertIn('Pedido mínimo: 10 pulseras', parte)
-                self.assertIn('40 pulseras salen a 7,90 €', parte)
-                self.assertIn('antes del lunes 21 de diciembre', parte)
+                self.assertIn('Pedido mínimo 10', parte)
+                self.assertIn('Se aplica el precio del tramo alcanzado', parte)
+                self.assertIn('martes 22 de diciembre', parte)
+                self.assertIn('662 695 679', parte)
+                self.assertNotIn('[NOMBRE', parte)
+            self.assertIn('href="mailto:clubes@codylife.net?subject=Pedido', html, 'el botón contesta a clubes@')
+            # Decisión de Juan (13/12): ni enlace ni texto del dominio de las fichas, que es el que
+            # llevan los correos de SOS y de aviso de escaneo. Solo puede aparecer codylife.net.
+            dominios = set(re.findall(r'codylife\.[a-z]+', m.as_string().lower()))
+            self.assertEqual(dominios, {'codylife.net'})
             self.assertNotRegex(html, r'src="https?:', 'ninguna imagen por enlace externo')
             cids = {x['Content-ID'].strip('<>') for x in m.walk() if x.get_content_maintype() == 'image'}
             self.assertEqual(cids, set(re.findall(r'src="cid:([^"]+)"', html)), 'cada cid tiene su imagen')
@@ -418,6 +464,23 @@ class Mensaje(unittest.TestCase):
     def test_correo_ligero(self):
         for p in ('ciclista', 'corredor'):
             self.assertLess(len(C.componer('a@example.org', p).as_bytes()), 400_000)
+
+
+class MailTester(unittest.TestCase):
+    def test_solo_acepta_direcciones_de_mail_tester(self):
+        enviados = []
+        antes = C.enviar_uno
+        C.enviar_uno = lambda d, p, s='': enviados.append(d) or ('enviado', '')
+        try:
+            for mala in ('info@club.example.org', 'test-abc@srv1.mail-tester.com.example.org',
+                         'x@mail-tester.com', 'test@srv1.mail-tester.com, otro@example.org'):
+                with self.assertRaises(SystemExit):
+                    C.orden_mailtester(mala, 'corredor')
+            self.assertEqual(enviados, [])
+            C.orden_mailtester('test-abc12@srv1.mail-tester.com', 'ciclista')
+            self.assertEqual(enviados, ['test-abc12@srv1.mail-tester.com'])
+        finally:
+            C.enviar_uno = antes
 
 
 class Cifrado(Base):

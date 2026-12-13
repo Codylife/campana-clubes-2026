@@ -12,6 +12,7 @@ Ver README.md. Resumen de las órdenes:
 
   importar <fichero_csv>   Añade a contactos.csv.enc los clubes nuevos del CSV (solo en local; no repite).
   prueba <plantilla> <destino>...   Envía un correo de prueba a direcciones dadas (no toca el estado).
+  mailtester <dir> [plantilla]   Un correo a una dirección de mail-tester (solo esas).
   prueba-avisos            Las DOS versiones a CAMPANA_AVISOS_A y lectura del buzón (nunca a clubes).
   dia                      El envío del día: cupo según el calendario, pausas, buzón y paradas.
   buzon                    Solo lee el buzón y actualiza rebotes/bajas.
@@ -49,7 +50,11 @@ from email.utils import formatdate, make_msgid, parseaddr
 from zoneinfo import ZoneInfo
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+# clubes@ es un ALIAS gratuito del buzón asociaciones@ (decisión de Juan, 13/12/2026): se entra
+# con la cuenta de asociaciones y se envía con el «De» de clubes. Mismo buzón para las respuestas:
+# este motor solo atiende lo que va dirigido a clubes@ (y los avisos de Zoho, que son de la cuenta).
 REMITE = 'clubes@codylife.net'
+CUENTA = 'asociaciones@codylife.net'
 DE = 'Codylife <clubes@codylife.net>'
 ASUNTO = 'El regalo de Reyes para los socios de vuestro club: desde 5,45 € por socio'
 ETIQUETA = '[Campaña clubes]'
@@ -61,10 +66,14 @@ TZ = ZoneInfo('Europe/Madrid')
 # Laborables de 9:00 a 20:00 de España y nunca más de 15 por hora (pausa mínima de 240 s).
 # El cupo sube un escalón por día SOLO si el anterior no tuvo rechazos ni avisos de Zoho.
 # Clubes (decisión de Juan, 13/12/2026): 30, 60, 100 y «el resto» el viernes, que a 15 por hora
-# entre las 9:00 y las 20:00 son como mucho 165. Nada después del 18: el plazo de pedido es el 21.
+# entre las 9:00 y las 20:00 son como mucho 165. El lunes 21, como mucho 30 (primero los originales
+# que quedaran, luego los nuevos) y SOLO de 9:00 a 11:00: desde las 11:00 envía asociaciones, que
+# sale de la misma cuenta de Zoho. Nada después del 21: el plazo de pedido es el 22.
 ESCALA = [30, 60, 100, 165]
 PRIMER_DIA = dt.date(2026, 12, 15)
-ULTIMO_DIA = dt.date(2026, 12, 18)
+ULTIMO_DIA = dt.date(2026, 12, 21)
+CUPO_MAXIMO = {dt.date(2026, 12, 21): 30}
+TOPE_DEL_DIA = {dt.date(2026, 12, 21): dt.time(11, 0)}
 HORA_INICIO = dt.time(9, 0)
 HORA_TOPE = dt.time(20, 0)             # no se empieza un correo después de esta hora
 PAUSA = (240, 255)                     # segundos, aleatoria entre correos: 14-15 por hora
@@ -220,8 +229,8 @@ def ahora():
 # ─── Composición y envío ───────────────────────────────────────────────────────────────────
 
 ALT_CABECERA = {
-    'ciclista': 'Ciclista caído en la carretera junto a su bicicleta, con la pulsera Codylife Sport en la muñeca',
-    'corredor': 'Corredor tumbado en la carretera con la pulsera Codylife Sport en la muñeca',
+    'ciclista': 'Ciclista en el suelo junto a su bicicleta, con su pulsera Codylife Sport',
+    'corredor': 'Corredor en el suelo con su pulsera Codylife Sport',
 }
 IMAGENES = (('cabecera', 'cabecera-{plantilla}.jpg'), ('pulseras', 'pulseras.jpg'), ('ficha', 'ficha.jpg'))
 
@@ -239,7 +248,12 @@ def componer(destino, plantilla, saludo=''):
     s = saludo_de(saludo)
     html = open(os.path.join(AQUI, 'correo.html'), encoding='utf-8').read()
     texto = open(os.path.join(AQUI, 'correo.txt'), encoding='utf-8').read()
-    html = html.replace('{SALUDO}', _html.escape(s)).replace('{ALT_CABECERA}', ALT_CABECERA[plantilla])
+    pre = 'Hola, equipo de '
+    if s.startswith(pre) and s.endswith(':'):          # el nombre del club va en negrita, como en el diseño
+        s_html = pre + '<strong>' + _html.escape(s[len(pre):-1]) + '</strong>:'
+    else:
+        s_html = _html.escape(s)
+    html = html.replace('{SALUDO}', s_html).replace('{ALT_CABECERA}', ALT_CABECERA[plantilla])
     texto = texto.replace('{SALUDO}', s)
     if '{' in re.sub(r'<style.*?</style>', '', html, flags=re.S) or '{' in texto:
         raise ValueError('queda un marcador sin rellenar en la plantilla')
@@ -263,7 +277,7 @@ def componer(destino, plantilla, saludo=''):
 
 def conectar_smtp():
     s = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PUERTO, timeout=60, context=ssl.create_default_context())
-    s.login(REMITE, contrasena_zoho())
+    s.login(CUENTA, contrasena_zoho())
     return s
 
 
@@ -459,9 +473,20 @@ def avisar_pedido(est, quienes, msg):
         print('NO SE PUDO AVISAR DE UNA RESPUESTA (posible pedido): revisa el buzón de clubes@.')
 
 
+def para_clubes(msg):
+    """¿Va dirigido a clubes@? (el buzón es compartido con asociaciones)."""
+    cab = ' '.join(str(msg.get(h, '')) for h in ('To', 'Cc', 'Delivered-To', 'X-Original-To', 'Envelope-To'))
+    return REMITE in cab.lower()
+
+
 def tratar(est, msg, conocidos, cuenta):
-    """Aplica lo que dice un correo del buzón: rebote y BAJA suprimen; una respuesta avisa."""
+    """Aplica lo que dice un correo del buzón: rebote y BAJA suprimen; una respuesta avisa.
+
+    Los avisos de Zoho valen siempre (la cuenta es la misma); todo lo demás, solo si va a clubes@.
+    """
     clase, quienes = clasificar(msg, conocidos)
+    if clase != 'zoho' and not para_clubes(msg):
+        clase, quienes = 'otro', []
     cuenta[clase] += 1
     motivo = {'rebote': 'rebote', 'baja': 'baja'}.get(clase)
     for q in quienes:
@@ -477,7 +502,7 @@ def leer_buzon(est):
     cuenta = {'zoho': 0, 'rebote': 0, 'baja': 0, 'respuesta': 0, 'automatica': 0, 'otro': 0, 'nuevos_suprimidos': 0}
     im = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PUERTO, ssl_context=ssl.create_default_context())
     try:
-        im.login(REMITE, contrasena_zoho())
+        im.login(CUENTA, contrasena_zoho())
         im.select('INBOX', readonly=True)
         _, v = im.response('UIDVALIDITY')
         uidvalidity = v[0].decode() if v and v[0] else None
@@ -512,10 +537,15 @@ def cupo(dia, control):
     previos = sorted(d for d in cupos if d < dia.isoformat())
     if not previos:
         return ESCALA[0]
-    nivel = ESCALA.index(cupos[previos[-1]])
+    previo = cupos[previos[-1]]
+    nivel = ESCALA.index(previo) if previo in ESCALA else len(ESCALA) - 1
     if previos[-1] not in control.get('incidencias', []):
         nivel = min(nivel + 1, len(ESCALA) - 1)
-    return ESCALA[nivel]
+    return min(ESCALA[nivel], CUPO_MAXIMO.get(dia, ESCALA[nivel]))
+
+
+def hora_tope(dia):
+    return TOPE_DEL_DIA.get(dia, HORA_TOPE)
 
 
 def ultimo_dia_con_envios(est, antes_de):
@@ -606,7 +636,7 @@ def orden_dia(simular=False, maximo=None, enviar=None, dormir=time.sleep, leer=N
     enviados_ahora = rechazos_seguidos = 0
     lote = pend[:falta]
     for i, c in enumerate(lote, 1):
-        if not simular and (ahora().time() >= HORA_TOPE or (time.monotonic() - inicio) / 60 > LIMITE_TANDA_MIN):
+        if not simular and (ahora().time() >= hora_tope(hoy) or (time.monotonic() - inicio) / 60 > LIMITE_TANDA_MIN):
             print('Fin de tanda por hora o duración: lo sigue la tanda siguiente.')
             break
         if not simular and est.registro:       # entre tandas también se respeta la pausa mínima
@@ -729,6 +759,23 @@ def orden_prueba(destinos):
             time.sleep(PAUSA[0] if not os.environ.get('CAMPANA_PRUEBA_RAPIDA') else 3)
 
 
+RE_MAILTESTER = re.compile(r'^[a-z0-9.\-]+@srv\d+\.mail-tester\.com$')
+
+
+def orden_mailtester(destino, plantilla):
+    """UN correo a una dirección de mail-tester (y a ninguna otra): para la nota antes de la prueba."""
+    destino = destino.strip().lower()
+    if not RE_MAILTESTER.fullmatch(destino):
+        raise SystemExit('Solo se admite una dirección de mail-tester (…@srvN.mail-tester.com). No se envía nada.')
+    if plantilla not in PLANTILLAS:
+        raise SystemExit(f'Plantilla desconocida: {plantilla}')
+    try:
+        res, det = enviar_uno(destino, plantilla, 'Hola, equipo de Club de Prueba:')
+    except Parada as p:
+        raise SystemExit(f'ENVÍO FALLIDO: {p}')
+    print(f'mail-tester «{plantilla}»: {res} {det}'.strip())
+
+
 def orden_prueba_avisos():
     """Las DOS versiones a CAMPANA_AVISOS_A y lectura del buzón. Nunca a clubes."""
     destino = os.environ.get('CAMPANA_AVISOS_A', '').strip()
@@ -762,6 +809,8 @@ def main(a):
         orden_dia(maximo=int(a[a.index('--max') + 1]) if '--max' in a else None)
     elif o == 'buzon':
         orden_buzon()
+    elif o == 'mailtester':
+        orden_mailtester(a[1], a[2] if len(a) > 2 else 'corredor')
     elif o == 'prueba-avisos':
         orden_prueba_avisos()
     elif o == 'estado':

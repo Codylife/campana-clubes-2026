@@ -1,33 +1,33 @@
 # Campaña Codylife Sport a clubes deportivos (Navidad 2026)
 
-Copia del motor de `Codylife/campana-navidad-2026` (asociaciones), con su propio buzón
-**Codylife <clubes@codylife.net>** (Zoho Europa), su propio estado cifrado y sus propios secretos.
+Copia del motor de `Codylife/campana-navidad-2026` (asociaciones), con su propio estado cifrado.
 
-- **Riesgo sobre las fichas:** ninguno directo: otro dominio (`codylife.net`), Zoho, otro repositorio.
+- **Remitente:** `Codylife <clubes@codylife.net>`, **alias** del buzón asociaciones@ (Zoho Europa).
+  Se entra con la cuenta de asociaciones y una contraseña de aplicación propia («GitHub campaña clubes»).
+- **Riesgo sobre las fichas:** ninguno directo: otro dominio, Zoho, otro repositorio. El correo **no
+  menciona el dominio de las fichas** (decisión de Juan, 13/12: protege los correos de SOS y de aviso).
 - **Calendario (Juan, 13/12/2026):** mar 15 → 30 · mié 16 → 60 · jue 17 → 100 · vie 18 → el resto
-  (como mucho 165). De 9:00 a 20:00 de España, 15 por hora como máximo. Un día solo sube de escalón
-  si el anterior no tuvo rechazo ni aviso de Zoho. **Nada después del 18/12** (el plazo de pedido es el 21).
-- Durante esos días la campaña de asociaciones está **en pausa** (decisión de Juan): el dominio
-  nunca pasa de 15 por hora.
+  (como mucho 165) · **lun 21 → como mucho 30, de 9:00 a 11:00** (primero los originales que queden,
+  luego los nuevos). Nada después del 21: el plazo de pedido es el martes 22. 15 por hora como máximo.
+  Un día solo sube de escalón si el anterior no tuvo rechazo ni aviso de Zoho.
+- **Asociaciones** (misma cuenta de Zoho): en pausa del 15 al 18; el 21 empieza a las 11:00.
 - **Versiones:** `ciclista` (ciclismo y triatlón) y `corredor` (el resto). Imágenes incrustadas (cid).
-- **Saludo:** «Hola, equipo de <club>:»; «Hola:» a secas si el nombre no es fiable.
-- **Buzón:** rebote o «BAJA» → no vuelve a recibir nada. **Cualquier otra respuesta = posible pedido**:
-  aviso inmediato a `CAMPANA_AVISOS_A`, sin dar de baja a nadie.
-- **Lista:** 215 clubes (sin motor ni hípica; buzones gratuitos solo si llevan el nombre o las
-  siglas del club). Vive cifrada en `estado/contactos.enc`. Las tandas nuevas se añaden con
-  `python3 campana.py importar <csv>` en local; no repite a nadie ya en cola ni suprimido.
+- **Buzón compartido:** este motor solo atiende lo dirigido a clubes@. Rebote o «BAJA» → no vuelve a
+  recibir nada. Cualquier otra respuesta = **posible pedido**: aviso inmediato a `CAMPANA_AVISOS_A`.
+  Un aviso de Zoho para las dos campañas (la cuenta es la misma).
+- **Lista:** 215 clubes cifrados en `estado/contactos.enc`. Tandas nuevas: `python3 campana.py importar <csv>`.
 
-## Secretos (en el navegador, nunca por el chat)
+## Secretos
 
 | Nombre | Valor |
 |---|---|
-| `ZOHO_APP_PASSWORD` | Contraseña de aplicación de clubes@codylife.net |
+| `ZOHO_APP_PASSWORD` | La contraseña de aplicación «GitHub campaña clubes» (cuenta asociaciones@) |
 | `CAMPANA_AVISOS_A` | Dirección donde quieres los avisos y los posibles pedidos |
 | `CAMPANA_CLAVE` | La misma clave de cifrado que asociaciones |
 
 ## Puesta en marcha
 
-1. Secretos puestos → Actions → «Campaña clubes 2026» → **prueba-avisos**: llegan las dos versiones.
+1. Secretos puestos → mail-tester → Actions → «Campaña clubes 2026» → **prueba-avisos** (las dos versiones).
 2. Juan las mira en el iPhone y aprueba.
 3. Solo entonces `estado/autorizado` pasa a decir `si`. Hasta ese momento no sale nada a ningún club.
 

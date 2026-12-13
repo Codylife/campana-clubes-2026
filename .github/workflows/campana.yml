@@ -21,8 +21,17 @@ on:
       orden:
         description: 'estado · buzon · dia · reanudar · prueba-avisos (las dos versiones a CAMPANA_AVISOS_A)'
         type: choice
-        options: [estado, buzon, dia, reanudar, prueba-avisos]
+        options: [estado, buzon, dia, reanudar, prueba-avisos, mailtester]
         default: estado
+      destino:
+        description: 'Solo para mailtester: la dirección que da mail-tester.com (…@srvN.mail-tester.com)'
+        required: false
+        default: ''
+      plantilla:
+        description: 'Solo para mailtester: ciclista o corredor'
+        type: choice
+        options: [corredor, ciclista]
+        default: corredor
 
 permissions:
   contents: write
@@ -49,6 +58,7 @@ jobs:
           CAMPANA_AVISOS_A: ${{ secrets.CAMPANA_AVISOS_A }}
           CAMPANA_ESTADO: ${{ github.workspace }}/estado
           CAMPANA_GIT_PUSH: '1'
+          DESTINO: ${{ inputs.destino }}
         run: |
           if [ -z "$ZOHO_APP_PASSWORD" ] || [ -z "$CAMPANA_CLAVE" ] || [ -z "$CAMPANA_AVISOS_A" ]; then
             echo "Faltan secretos (ZOHO_APP_PASSWORD, CAMPANA_CLAVE o CAMPANA_AVISOS_A): no se hace nada."
@@ -56,7 +66,11 @@ jobs:
           fi
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          python3 campana.py "${{ inputs.orden || 'dia' }}"
+          if [ "${{ inputs.orden }}" = "mailtester" ]; then
+            python3 campana.py mailtester "$DESTINO" "${{ inputs.plantilla }}"
+          else
+            python3 campana.py "${{ inputs.orden || 'dia' }}"
+          fi
 
       - name: Guardar el estado (también si el paso anterior falló o se canceló)
         if: always()
