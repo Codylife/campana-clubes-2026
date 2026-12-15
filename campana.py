@@ -18,6 +18,8 @@ Ver README.md. Resumen de las órdenes:
   buzon                    Solo lee el buzón y actualiza rebotes/bajas.
   estado                   Recuentos (nunca direcciones).
   reanudar                 Quita una parada automática (decisión del responsable).
+  falsa-alarma             Igual, y ese día no cuenta como incidencia (el cupo sube).
+  revisar                  Enumera los avisos de Zoho del buzón, sin guardar nada.
 
 Reglas que este fichero garantiza:
   · Un correo por club, con un solo destinatario en el To. Nunca copia oculta.
@@ -36,6 +38,7 @@ import email
 import email.policy
 import imaplib
 import io
+import ipaddress
 import json
 import os
 import random
@@ -45,6 +48,7 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.request
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
 from zoneinfo import ZoneInfo
@@ -406,8 +410,7 @@ SEGURIDAD_DE = 'noreply@zohoaccounts.eu'
 RE_SEGURIDAD = re.compile(
     r'(agregado|añadido|added)\b.{0,40}(direcci[oó]n de correo|email address|alias)'
     r'|contraseñas? (espec[ií]ficas? )?de (la )?aplicaci[oó]n|app(lication)?[- ](specific )?password'
-    r'|\bMFA\b|multi-?factor|dos factores|dos pasos|two-?(factor|step)'
-    r'|inicio de sesi[oó]n|\bsign(ed)?[- ]?in\b|\blog(ged)?[- ]?in\b', re.I)
+    r'|\bMFA\b|multi-?factor|dos factores|dos pasos|two-?(factor|step)', re.I)
 RE_SEGURIDAD_NO = re.compile(
     r'bloque|block|suspen|restring|restric|l[ií]mit|sospech|suspicious|unusual|inusual|inhabitual'
     r'|desactiv|deshabilit|inhabilit|disabl|deactiv|saliente|outgoing|rechaz|reject|fallid|fail'
@@ -421,6 +424,58 @@ RE_CUERPO_NO = re.compile(
 def es_aviso_de_seguridad(de, asunto, texto):
     return (de == SEGURIDAD_DE and RE_SEGURIDAD.search(asunto) is not None
             and not RE_SEGURIDAD_NO.search(asunto) and not RE_CUERPO_NO.search(texto))
+
+
+# Accesos a la cuenta: «… was recently accessed via IMAP» e inicios de sesión (decisión de Juan,
+# 15/12/2026). Suele ser este motor leyendo el buzón desde GitHub Actions. Solo se ignoran si TODAS
+# las IP del aviso son de GitHub Actions (que vive en Azure); con una IP de fuera, sin IP o si no se
+# puede comprobar, paran como cualquier otro aviso de Zoho.
+RE_ACCESO = re.compile(r'\baccess(ed)?\b.{0,40}\bIMAP\b|\bIMAP\b.{0,40}\baccess'
+                       r'|\bacce(so|dido|di[oó])\b.{0,60}\bIMAP\b'
+                       r'|inici(o|ado|ó) (de )?sesi[oó]n|\bsign(ed)?[- ]?in\b|\blog(ged)?[- ]?in\b', re.I)
+
+
+def ips_de(texto):
+    ips = set()
+    for t in re.findall(r'[0-9a-fA-F:.]+', texto):
+        t = t.strip('.') if t.count(':') >= 3 else t.strip('.:')
+        if t.count('.') == 3 or t.count(':') >= 3:
+            try:
+                ips.add(ipaddress.ip_address(t))
+            except ValueError:
+                pass
+    return ips
+
+
+def _en_redes(ip, redes):
+    return any(ip in ipaddress.ip_network(r) for r in redes)
+
+
+def redes_github_guardadas():
+    try:
+        with open(os.path.join(AQUI, 'ips-github-actions.txt'), encoding='utf-8') as f:
+            return f.read().split()
+    except OSError:
+        return []
+
+
+def redes_github_en_vivo():
+    try:
+        with urllib.request.urlopen('https://api.github.com/meta', timeout=15) as r:
+            return json.load(r)['actions']
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def son_de_github(ips):
+    """Primero la lista guardada (la API limita por IP y los runners la comparten); si no, la de hoy."""
+    if not ips:
+        return False
+    fuera = [ip for ip in ips if not _en_redes(ip, redes_github_guardadas())]
+    if not fuera:
+        return True
+    vivas = redes_github_en_vivo()
+    return all(_en_redes(ip, vivas) for ip in fuera)
 
 
 def clasificar(msg, conocidos):
@@ -437,6 +492,11 @@ def clasificar(msg, conocidos):
     de_zoho = RE_DE_ZOHO.search(de) is not None and de not in conocidos
     if de_zoho and RE_BLOQUEO.search(asunto + '\n' + texto_de(msg)):
         return 'zoho', []
+    if de_zoho and RE_ACCESO.search(asunto):
+        texto = texto_de(msg)
+        propio_motor = (not RE_SEGURIDAD_NO.search(asunto) and not RE_CUERPO_NO.search(texto)
+                        and son_de_github(ips_de(texto)))
+        return ('otro' if propio_motor else 'zoho'), []
     if de_zoho and es_aviso_de_seguridad(de, asunto, texto_de(msg)):
         return 'otro', []
     if de_zoho and not (es_dsn or de_sistema):
@@ -742,6 +802,64 @@ def orden_reanudar(leer=None):
     print('Campaña reanudada.')
 
 
+def orden_falsa_alarma(leer=None):
+    """Reanuda tras un aviso que no era de envío: además de quitar la parada, ese día deja de contar
+    como incidencia (la escalera sube). Si al releer el buzón hay otro aviso de Zoho, no reanuda."""
+    est = Estado()
+    if not est.control.get('parado') or 'aviso de Zoho' not in (est.control.get('motivo') or ''):
+        raise SystemExit('No hay una parada por aviso de Zoho: no se cambia nada.')
+    if (leer or leer_buzon)(est).get('zoho'):
+        raise SystemExit('Hay OTRO aviso de Zoho sin revisar: no se reanuda ni se guarda nada.')
+    dia = max(est.control.get('cupos') or [''])
+    est.control['incidencias'] = [d for d in est.control.get('incidencias') or [] if d != dia]
+    est.control.update(parado=False, motivo='', reanudado_el=ahora().isoformat(timespec='seconds'))
+    est.guardar()
+    print('Falsa alarma: campaña reanudada, sin incidencia.')
+    orden_estado()
+
+
+def orden_revisar():
+    """Enumera los avisos de Zoho y del sistema desde el 14/12, en TODAS las carpetas. No guarda nada.
+
+    El log es público: asuntos sin direcciones y, de las IP, solo si son de GitHub."""
+    conocidos = set(Estado().enviados())
+    im = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PUERTO, ssl_context=ssl.create_default_context())
+    try:
+        im.login(CUENTA, contrasena_zoho())
+        _, carpetas = im.list()
+        for c in carpetas:
+            nombre = re.search(r'("(?:[^"\\\\]|\\\\.)*"|\S+)\s*$', c.decode()).group(1)
+            ok, _ = im.select(nombre, readonly=True)
+            if ok != 'OK':
+                print(f'{nombre}: NO SE PUDO ABRIR')
+                continue
+            _, d = im.uid('search', None, 'SINCE 14-Dec-2026')
+            uids = d[0].split() if d and d[0] else []
+            print(f'{nombre}: {len(uids)} correos desde el 14/12')
+            for u in uids:
+                _, x = im.uid('fetch', u.decode(), '(BODY.PEEK[])')
+                crudo = next((y[1] for y in x if isinstance(y, tuple)), None)
+                if not crudo:
+                    print('  un correo NO SE PUDO LEER')
+                    continue
+                m = email.message_from_bytes(crudo, policy=email.policy.default)
+                de = parseaddr(str(m.get('From', '')))[1].lower()
+                sistema = re.match(r'(mailer-daemon|postmaster|mail-daemon|mailerdaemon)@', de)
+                if not (sistema or RE_DE_ZOHO.search(de)):
+                    continue
+                ips = ips_de(texto_de(m)) if not sistema else set()
+                origen = 'sin IP' if not ips else 'IP de GitHub' if son_de_github(ips) else 'IP DE FUERA'
+                asunto = RE_CORREO.findall(str(m.get('Subject', ''))) and re.sub(
+                    r'\S+@\S+', '(dirección)', str(m.get('Subject', ''))) or str(m.get('Subject', ''))
+                print(f'  {m.get("Date", "")} | {"sistema" if sistema else de} | {asunto} | {origen}'
+                      f' | {clasificar(m, conocidos)[0]}')
+    finally:
+        try:
+            im.logout()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def orden_importar(fichero):
     """Añade los clubes de un CSV ya filtrado (email,nombre,saludo,categoria,provincia,plantilla).
 
@@ -840,6 +958,10 @@ def main(a):
         orden_prueba_avisos()
     elif o == 'estado':
         orden_estado()
+    elif o == 'falsa-alarma':
+        orden_falsa_alarma()
+    elif o == 'revisar':
+        orden_revisar()
     elif o == 'reanudar':
         orden_reanudar()
     else:
