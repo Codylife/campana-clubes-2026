@@ -683,7 +683,8 @@ class Mensaje(unittest.TestCase):
             self.assertIsNone(m.get('Bcc'))
             self.assertEqual(m['From'], 'Codylife <clubes@codylife.net>')
             self.assertEqual(C.CUENTA, 'asociaciones@codylife.net', 'se entra con la cuenta; clubes@ es alias')
-            self.assertEqual(m['Subject'], 'Codylife cumple 15 años: precio especial para los socios de vuestro club, desde 5,45 €')
+            self.assertEqual(m['Subject'], 'Codylife cumple 15 años: precio especial para los socios de vuestro club, desde 5,45\u00a0€')
+            self.assertEqual(str(email.message_from_bytes(m.as_bytes(), policy=email.policy.default)['Subject']), m['Subject'])
             self.assertEqual(m['List-Unsubscribe'], '<mailto:clubes@codylife.net?subject=BAJA>')
             tipos = [x.get_content_type() for x in m.walk()]
             self.assertEqual(tipos, ['multipart/alternative', 'text/plain', 'multipart/related', 'text/html',
@@ -698,10 +699,11 @@ class Mensaje(unittest.TestCase):
                 self.assertIn('Se aplica el precio del tramo alcanzado', parte)
                 self.assertIn('Promoción válida hasta el 28 de febrero de 2027', re.sub(r'<[^>]+>', '', parte))
                 self.assertIn('En 2027 Codylife cumple 15 años protegiendo a personas con un simple QR, y queremos celebrarlo con los clubes deportivos.', parte)
-                self.assertIn('Celebramos 15 años con un precio especial para vuestro club: desde 5,45 € y envío gratis',
+                self.assertIn('Celebramos 15 años con un precio especial para vuestro club: desde 5,45\u00a0€ y envío gratis',
                               re.sub(r'<[^>]+>', '', parte))
                 self.assertNotRegex(parte + m['Subject'], r'(?i)reyes|navidad|navide|regal|diciembre|🎁|🎄')
-                self.assertIn('8,95 €', parte)
+                self.assertIn('8,95\u00a0€', parte)
+                self.assertNotRegex(parte, r'\d[ \n]+€', 'ningún precio se puede partir')
                 self.assertIn('662 695 679', parte)
                 self.assertNotIn('[NOMBRE', parte)
             self.assertIn('href="mailto:clubes@codylife.net?subject=Pedido', html, 'el botón contesta a clubes@')
