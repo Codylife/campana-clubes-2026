@@ -12,6 +12,9 @@ Copia del motor de `Codylife/campana-navidad-2026` (asociaciones), con su propio
   Un día solo sube de escalón si el anterior no tuvo rechazo ni aviso de Zoho.
 - **Asociaciones** (misma cuenta de Zoho): en pausa del 15 al 18; el 21 empieza a las 11:00.
 - **Versiones:** `ciclista` (ciclismo y triatlón) y `corredor` (el resto). Imágenes incrustadas (cid).
+- **Freno (16/12):** un devuelto por spam, bloqueo o reputación, o un aviso de Zoho, para al primero;
+  los buzones inexistentes o llenos, si pasan del 10 % del día y son 4 o más; los devueltos que no se
+  entienden, al 5 %. Lee la bandeja de entrada, «Notification» y «Correo no deseado».
 - **Buzón compartido:** este motor solo atiende lo dirigido a clubes@. Rebote o «BAJA» → no vuelve a
   recibir nada. Cualquier otra respuesta = **posible pedido**: aviso inmediato a `CAMPANA_AVISOS_A`.
   Un aviso de Zoho para las dos campañas (la cuenta es la misma).
