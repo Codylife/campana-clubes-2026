@@ -1,4 +1,4 @@
-# Campaña Codylife Sport a clubes deportivos (Navidad 2026)
+# Campaña Codylife Sport a clubes deportivos (15 años de Codylife)
 
 Copia del motor de `Codylife/campana-navidad-2026` (asociaciones), con su propio estado cifrado.
 
@@ -6,11 +6,13 @@ Copia del motor de `Codylife/campana-navidad-2026` (asociaciones), con su propio
   Se entra con la cuenta de asociaciones y una contraseña de aplicación propia («GitHub campaña clubes»).
 - **Riesgo sobre las fichas:** ninguno directo: otro dominio, Zoho, otro repositorio. El correo **no
   menciona el dominio de las fichas** (decisión de Juan, 13/12: protege los correos de SOS y de aviso).
-- **Calendario (Juan, 13/12/2026):** mar 15 → 30 · mié 16 → 60 · jue 17 → 100 · vie 18 → el resto
-  (como mucho 165) · **lun 21 → como mucho 30, de 9:00 a 11:00** (primero los originales que queden,
-  luego los nuevos). Nada después del 21: el plazo de pedido es el martes 22. 15 por hora como máximo.
+- **Promoción de los 15 años (Juan, 16/12/2026):** sustituye a la de Reyes. Válida hasta el 28/02/2027.
+- **Calendario:** lun 11/01/2027 desde las 9:00, como mucho 60 al día y 15 por hora, a los clubes que no
+  han recibido nada. **Desde el lun 18/01**, la versión nueva a los 64 que recibieron la de Reyes el 15 y
+  el 16/12, salvo quien haya rebotado, pedido BAJA o contestado. Nada después del 29/01 (días de margen).
   Un día solo sube de escalón si el anterior no tuvo rechazo ni aviso de Zoho.
-- **Asociaciones** (misma cuenta de Zoho): en pausa del 15 al 18; el 21 empieza a las 11:00.
+- **Sin autorización** no sale nada a los clubes, pero se sigue leyendo el buzón y avisando de los pedidos.
+- **Asociaciones** (misma cuenta de Zoho): termina el 7/01, así que no coinciden.
 - **Versiones:** `ciclista` (ciclismo y triatlón) y `corredor` (el resto). Imágenes incrustadas (cid).
 - **Freno (16/12):** un devuelto por spam, bloqueo o reputación, o un aviso de Zoho, para al primero;
   los buzones inexistentes o llenos, si pasan del 10 % del día y son 4 o más; los devueltos que no se

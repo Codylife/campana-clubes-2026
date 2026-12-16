@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Campaña Codylife Sport a clubes deportivos (Navidad 2026), desde clubes@codylife.net (Zoho Europa).
+"""Campaña Codylife Sport a clubes deportivos (15 años de Codylife, enero de 2027), desde clubes@codylife.net (Zoho Europa).
 
 Copia del motor de campana-navidad-2026 (asociaciones) con estos cambios:
-  · Calendario: mar 15 → 30, mié 16 → 60, jue 17 → 100, vie 18 → el resto. Nada después del 18/12.
+  · Calendario: desde el lun 11/01/2027, 60 al día como mucho; desde el lun 18/01, segunda ronda.
   · Saludo con el nombre del club («Hola:» a secas si no hay nombre fiable).
   · Dos versiones: «ciclista» (ciclismo y triatlón) y «corredor» (el resto). Imágenes incrustadas.
   · Solo «BAJA» es baja. Cualquier otra respuesta de una persona es un POSIBLE PEDIDO: avisa al
@@ -61,7 +61,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 REMITE = 'clubes@codylife.net'
 CUENTA = 'asociaciones@codylife.net'
 DE = 'Codylife <clubes@codylife.net>'
-ASUNTO = 'El regalo de Reyes para los socios de vuestro club: desde 5,45 € por socio'
+ASUNTO = 'Codylife cumple 15 años: precio especial para los socios de vuestro club, desde 5,45 €'
 ETIQUETA = '[Campaña clubes]'
 SMTP_HOST, SMTP_PUERTO = 'smtppro.zoho.eu', 465
 IMAP_HOST, IMAP_PUERTO = 'imappro.zoho.eu', 993
@@ -70,15 +70,16 @@ TZ = ZoneInfo('Europe/Madrid')
 # Ritmo del 11/12/2026, tras el bloqueo de Zoho por velocidad (50 en menos de una hora).
 # Laborables de 9:00 a 20:00 de España y nunca más de 15 por hora (pausa mínima de 240 s).
 # El cupo sube un escalón por día SOLO si el anterior no tuvo rechazos ni avisos de Zoho.
-# Clubes (decisión de Juan, 13/12/2026): 30, 60, 100 y «el resto» el viernes, que a 15 por hora
-# entre las 9:00 y las 20:00 son como mucho 165. El lunes 21, como mucho 30 (primero los originales
-# que quedaran, luego los nuevos) y SOLO de 9:00 a 11:00: desde las 11:00 envía asociaciones, que
-# sale de la misma cuenta de Zoho. Nada después del 21: el plazo de pedido es el 22.
-ESCALA = [30, 60, 100, 165]
-PRIMER_DIA = dt.date(2026, 12, 15)
-ULTIMO_DIA = dt.date(2026, 12, 21)
-CUPO_MAXIMO = {dt.date(2026, 12, 21): 30}
-TOPE_DEL_DIA = {dt.date(2026, 12, 21): dt.time(11, 0)}
+# Promoción de los 15 años (decisión de Juan, 16/12/2026): como mucho 60 al día desde el lunes
+# 11/01/2027. Primero los clubes que no han recibido nada. Desde el lunes 18/01, la segunda ronda:
+# la versión nueva a quienes recibieron la de Reyes (15 y 16/12), salvo rebotes, BAJA o contestados.
+# Los días de margen hasta el 29/01 son solo por si una parada retrasa el calendario.
+ESCALA = [30, 60]
+PRIMER_DIA = dt.date(2027, 1, 11)
+SEGUNDA_RONDA = dt.date(2027, 1, 18)
+ULTIMO_DIA = dt.date(2027, 1, 29)
+CORREO_NUEVO_DESDE = dt.date(2027, 1, 1)     # lo enviado antes de esta fecha era la versión de Reyes
+INICIO_LECTURA = dt.date(2026, 12, 15)       # el buzón se lee desde el primer envío, no desde enero
 HORA_INICIO = dt.time(9, 0)
 HORA_TOPE = dt.time(20, 0)             # no se empieza un correo después de esta hora
 PAUSA = (240, 255)                     # segundos, aleatoria entre correos: 14-15 por hora
@@ -201,9 +202,20 @@ class Estado:
     def enviados(self):
         return {r['email']: r['dia'] for r in self.registro if r['resultado'] in ('enviado', 'rechazado')}
 
-    def pendientes(self):
+    def segunda_ronda(self):
+        """Quienes recibieron la versión de Reyes y aún no la nueva: sin rebotes, BAJA ni contestados."""
+        corte = CORREO_NUEVO_DESDE.isoformat()
+        antes = {r['email'] for r in self.registro if r['resultado'] == 'enviado' and r['dia'] < corte}
+        ya = {r['email'] for r in self.registro if r['resultado'] in ('enviado', 'rechazado') and r['dia'] >= corte}
+        quitar = ya | self.suprimidos() | set(self.control.get('contestaron', []))
+        return [c for c in sorted(self.contactos, key=lambda c: int(c['orden']))
+                if c['email'] in antes and c['email'] not in quitar]
+
+    def pendientes(self, dia=None):
+        """Primero los que no han recibido nada; desde SEGUNDA_RONDA, además, los de la versión de Reyes."""
         quitar = self.ya_tratados() | self.suprimidos()
-        return [c for c in sorted(self.contactos, key=lambda c: int(c['orden'])) if c['email'] not in quitar]
+        nuevos = [c for c in sorted(self.contactos, key=lambda c: int(c['orden'])) if c['email'] not in quitar]
+        return nuevos + (self.segunda_ronda() if (dia or fecha_hoy()) >= SEGUNDA_RONDA else [])
 
     def hechos_hoy(self, dia):
         return sum(1 for r in self.registro if r['dia'] == dia.isoformat() and r['resultado'] in ('enviado', 'rechazado'))
@@ -241,6 +253,10 @@ def persistir():
 
 def ahora():
     return dt.datetime.now(TZ)
+
+
+def fecha_hoy():
+    return dt.date.fromisoformat(os.environ['CAMPANA_DIA']) if os.environ.get('CAMPANA_DIA') else ahora().date()
 
 
 # ─── Composición y envío ───────────────────────────────────────────────────────────────────
@@ -633,6 +649,7 @@ def avisar_pedido(est, quienes, msg):
     nombres = {c['email']: c['nombre'] for c in est.contactos}
     clubes = ', '.join(f'{nombres.get(q, "") or "(sin nombre)"} <{q}>' for q in quienes)
     est.control['respuestas'] = est.control.get('respuestas', 0) + 1
+    est.control['contestaron'] = sorted(set(est.control.get('contestaron', [])) | set(quienes))   # sin segunda ronda
     if not avisar('POSIBLE PEDIDO: ha respondido un club',
                   f'Ha respondido: {clubes}\nAsunto de su correo: {msg.get("Subject", "")}\n\n'
                   'Léelo en el buzón de clubes@codylife.net. No se le ha dado de baja.'):
@@ -694,7 +711,7 @@ def leer_buzon(est):
                 marca['ultimo_uid'] = 0
             desde = marca.get('ultimo_uid', 0)
             # La primera vez que se abre una carpeta nueva, solo lo llegado desde que empezó la campaña.
-            criterio = f'UID {desde + 1}:*' if desde or carpeta == 'INBOX' else f'SINCE {PRIMER_DIA:%d-%b-%Y}'
+            criterio = f'UID {desde + 1}:*' if desde or carpeta == 'INBOX' else f'SINCE {INICIO_LECTURA:%d-%b-%Y}'
             ok, datos = im.uid('search', None, criterio)
             if ok != 'OK':
                 raise CarpetaIlegible(carpeta)
@@ -730,11 +747,7 @@ def cupo(dia, control):
     nivel = ESCALA.index(previo) if previo in ESCALA else len(ESCALA) - 1
     if previos[-1] not in control.get('incidencias', []):
         nivel = min(nivel + 1, len(ESCALA) - 1)
-    return min(ESCALA[nivel], CUPO_MAXIMO.get(dia, ESCALA[nivel]))
-
-
-def hora_tope(dia):
-    return TOPE_DEL_DIA.get(dia, HORA_TOPE)
+    return ESCALA[nivel]
 
 
 def ultimo_dia_con_envios(est, antes_de):
@@ -779,10 +792,7 @@ def orden_dia(simular=False, maximo=None, enviar=None, dormir=time.sleep, leer=N
     enviar = enviar or enviar_uno
     leer = leer or leer_buzon
     est = Estado()
-    hoy = dt.date.fromisoformat(os.environ['CAMPANA_DIA']) if os.environ.get('CAMPANA_DIA') else ahora().date()
-    if not autorizado():
-        print('Campaña NO autorizada (el fichero «autorizado» no dice «si»): no se envía nada.')
-        return
+    hoy = fecha_hoy()
     if est.control.get('parado'):
         print(f'Campaña parada desde {est.control.get("parado_el")}: {est.control.get("motivo")}. No se envía nada.')
         return
@@ -795,7 +805,12 @@ def orden_dia(simular=False, maximo=None, enviar=None, dormir=time.sleep, leer=N
             parar(est, 'un correo devuelto por spam o bloqueo', resumen_texto(est), zoho=True)
         return c
 
+    # Sin autorización no sale nada a los clubes, pero el buzón se sigue leyendo: los que ya recibieron
+    # el correo pueden contestar con un pedido, y el aviso al responsable no puede esperar a enero.
     print('Buzón:', json.dumps(revisar_buzon(), ensure_ascii=False))
+    if not autorizado():
+        print('Campaña NO autorizada (el fichero «autorizado» no dice «si»): no se envía nada.')
+        return
     objetivo = cupo(hoy, est.control)
     falta = max(0, objetivo - est.hechos_hoy(hoy))
     if maximo is not None:
@@ -809,7 +824,10 @@ def orden_dia(simular=False, maximo=None, enviar=None, dormir=time.sleep, leer=N
     if falta == 0:
         return
 
-    pend = est.pendientes()
+    pend = est.pendientes(hoy)
+    if not pend and hoy < SEGUNDA_RONDA and est.segunda_ronda():
+        print(f'Primera ronda terminada: la segunda empieza el {SEGUNDA_RONDA:%d/%m}.')
+        return
     if not pend:
         print('No quedan contactos pendientes: la campaña ha terminado.')
         if not est.control.get('fin_avisado'):
@@ -830,7 +848,7 @@ def orden_dia(simular=False, maximo=None, enviar=None, dormir=time.sleep, leer=N
     enviados_ahora = rechazos_seguidos = 0
     lote = pend[:falta]
     for i, c in enumerate(lote, 1):
-        if not simular and (ahora().time() >= hora_tope(hoy) or (time.monotonic() - inicio) / 60 > LIMITE_TANDA_MIN):
+        if not simular and (ahora().time() >= HORA_TOPE or (time.monotonic() - inicio) / 60 > LIMITE_TANDA_MIN):
             print('Fin de tanda por hora o duración: lo sigue la tanda siguiente.')
             break
         if not simular and est.registro:       # entre tandas también se respeta la pausa mínima
@@ -861,7 +879,7 @@ def orden_dia(simular=False, maximo=None, enviar=None, dormir=time.sleep, leer=N
             dormir(random.uniform(*PAUSA))
     est.guardar()
     print(f'Tanda terminada: {enviados_ahora} enviados ahora.')
-    if est.hechos_hoy(hoy) >= objetivo or not est.pendientes():
+    if est.hechos_hoy(hoy) >= objetivo or not est.pendientes(hoy):
         if not simular:
             dormir(PAUSA[0])                   # el resumen también cuenta para el ritmo
         if not avisar(f'Resumen del {hoy:%d/%m}', resumen_texto(est, hoy)):
@@ -877,7 +895,8 @@ def resumen_texto(est, dia=None):
         reb, tot = est.rebotes_de(dia)
         lineas.append(f'Hoy ({dia:%d/%m}): {tot} intentados, {reb} rebotes conocidos por ahora.')
     lineas += [f'Total enviados: {sum(1 for r in est.registro if r["resultado"] == "enviado")} de {len(est.contactos)} contactos.',
-               f'Pendientes: {len(est.pendientes())}.',
+               f'Pendientes: {len(est.pendientes(dia))}. Recibieron la versión de Reyes y les toca la nueva desde el '
+               f'{SEGUNDA_RONDA:%d/%m}: {len(est.segunda_ronda())}.',
                f'Rebotes: {sum(motivos.get(m, 0) for m in MOTIVOS_REBOTE)} · Bajas (BAJA): {motivos.get("baja", 0)} · '
                f'Respuestas de clubes (posibles pedidos, avisadas una a una): {est.control.get("respuestas", 0)}.',
                f'Respuestas automáticas (no cuentan como baja): {est.control.get("automaticas", 0)}.']

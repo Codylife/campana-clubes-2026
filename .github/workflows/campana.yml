@@ -1,4 +1,4 @@
-# Campaña Codylife Sport a clubes (clubes@codylife.net, Zoho Europa). Del 15 al 18/12/2026.
+# Campaña Codylife Sport a clubes (clubes@codylife.net, Zoho Europa). Del 11 al 29/01/2027.
 #
 # · No envía nada mientras el fichero estado/autorizado no diga «si».
 # · Contactos y registro viven CIFRADOS en la carpeta estado/; la clave es el secreto CAMPANA_CLAVE.
@@ -7,7 +7,7 @@
 #   no recibe los secretos).
 # · Para pararla: Actions → este workflow → «…» → Disable workflow.
 #
-# GitHub programa en UTC. En diciembre España es UTC+1. El script nunca empieza antes de las 9:00
+# GitHub programa en UTC. En invierno España es UTC+1. El script nunca empieza antes de las 9:00
 # de España ni empieza un correo después de las 20:00.
 name: Campaña clubes 2026
 

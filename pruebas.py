@@ -65,51 +65,96 @@ class Base(unittest.TestCase):
 
 class Calendario(Base):
     def test_sin_autorizacion_no_sale_nada(self):
-        self.dia('2026-12-15')                  # sin fichero «autorizado»
+        self.dia('2027-01-11')                  # sin fichero «autorizado»
         for valor in ('no', 'sí', 'SI', ''):    # solo «si» exacto autoriza
             self.autorizar(valor)
-            self.dia('2026-12-15')
+            self.dia('2027-01-11')
         self.assertEqual(self.enviados, [])
         self.autorizar('si')
-        self.dia('2026-12-15')
+        self.dia('2027-01-11')
         self.assertEqual(len(self.enviados), 30)
 
-    def test_la_escala_sube_si_no_hay_incidencias(self):
+    def test_el_calendario_de_enero(self):
         self.autorizar()
-        for fecha, n in {'2026-12-11': 0, '2026-12-14': 0, '2026-12-15': 30, '2026-12-16': 60,
-                         '2026-12-17': 100, '2026-12-18': 165, '2026-12-19': 0, '2026-12-21': 30,
-                         '2026-12-22': 0}.items():
+        for fecha, n in {'2026-12-16': 0, '2026-12-17': 0, '2026-12-18': 0, '2026-12-21': 0, '2027-01-08': 0,
+                         '2027-01-11': 30, '2027-01-12': 60, '2027-01-13': 60, '2027-01-16': 0, '2027-01-17': 0,
+                         '2027-01-18': 60, '2027-02-01': 0}.items():
             antes = len(self.enviados)
             self.dia(fecha)
             self.assertEqual(len(self.enviados) - antes, n, fecha)
 
+    def como_esta_de_verdad(self):
+        """El estado real del 16/12: 215 clubes, 64 con la versión de Reyes, 2 de ellos rebotados."""
+        self.autorizar()
+        C.escribir_csv('contactos', C.leer_csv('contactos')[:215], C.C_CONTACTOS)
+        est = C.Estado()
+        est.registro = [{'fecha_hora': f'2026-12-{15 if i <= 30 else 16}T10:00:00+01:00', 'dia': f'2026-12-{15 if i <= 30 else 16}',
+                         'email': f'club{i}@example.org', 'plantilla': 'corredor', 'resultado': 'enviado', 'detalle': ''}
+                        for i in range(1, 65)]
+        est.control['cupos'] = {'2026-12-15': 30, '2026-12-16': 60}
+        for i in (40, 50):
+            est.suprimir(f'club{i}@example.org', 'rebote')
+        est.guardar()
+
+    def test_151_en_la_primera_semana_y_los_de_reyes_el_18(self):
+        self.como_esta_de_verdad()
+        est = C.Estado()
+        est.suprimir('club1@example.org', 'baja')
+        est.control['contestaron'] = ['club2@example.org']
+        est.guardar()
+        por_dia = {}
+        for d in ('11', '12', '13', '14', '15', '18', '19', '20', '21'):
+            antes = len(self.enviados)
+            self.dia(f'2027-01-{d}')
+            por_dia[d] = [x for x, _ in self.enviados[antes:]]
+        self.assertEqual({d: len(v) for d, v in por_dia.items()},
+                         {'11': 60, '12': 60, '13': 31, '14': 0, '15': 0, '18': 60, '19': 0, '20': 0, '21': 0})
+        primera = por_dia['11'] + por_dia['12'] + por_dia['13']
+        self.assertEqual(primera, [f'club{i}@example.org' for i in range(65, 216)], 'primero, los que no han recibido nada')
+        self.assertEqual(set(por_dia['18']), {f'club{i}@example.org' for i in range(1, 65) if i not in (1, 2, 40, 50)})
+        self.assertEqual(len({d for d, _ in self.enviados}), len(self.enviados), 'nadie recibe dos veces la versión nueva')
+        self.assertEqual([a for a in self.avisos if a == 'Campaña terminada'], ['Campaña terminada'], 'una vez y al final')
+
+    def test_si_nadie_contesta_los_dos_ultimos_salen_el_19(self):
+        self.como_esta_de_verdad()
+        n = []
+        for d in ('11', '12', '13', '18', '19', '20'):
+            antes = len(self.enviados)
+            self.dia(f'2027-01-{d}')
+            n.append(len(self.enviados) - antes)
+        self.assertEqual(n, [60, 60, 31, 60, 2, 0])
+
+    def test_sin_autorizacion_se_sigue_leyendo_el_buzon(self):
+        leido = []
+        self.autorizar('no')
+        self.dia('2026-12-17', leer=lambda e: leido.append(1) or {})
+        self.assertEqual((leido, self.enviados), ([1], []))
+
     def test_tras_un_rechazo_de_zoho_no_sube(self):
         self.autorizar()
-        self.dia('2026-12-15')
 
         def rechaza(d, p, s=''):
             raise C.Parada('Zoho rechaza el envío (550)')
-        self.dia('2026-12-16', enviar=rechaza)
+        self.dia('2027-01-11', enviar=rechaza)
         C.orden_reanudar(leer=lambda e: {})
-        antes = len(self.enviados)
-        self.dia('2026-12-17')
-        self.assertEqual(len(self.enviados) - antes, 60, 'se queda en la cifra del día anterior')
+        self.dia('2027-01-12')
+        self.assertEqual(len(self.enviados), 30, 'se queda en la cifra del día anterior')
 
     def test_aviso_de_zoho_de_la_noche_para_y_no_sube(self):
         self.autorizar()
-        self.dia('2026-12-15')
+        self.dia('2027-01-11')
         self.enviados.clear()
-        self.dia('2026-12-16', leer=lambda e: {'zoho': 1})
+        self.dia('2027-01-12', leer=lambda e: {'zoho': 1})
         self.assertEqual(self.enviados, [])
         self.assertTrue(C.Estado().control['parado'])
         C.orden_reanudar(leer=lambda e: {})
-        self.dia('2026-12-17')
+        self.dia('2027-01-13')
         self.assertEqual(len(self.enviados), 30)
 
     def test_si_el_resumen_no_sale_se_para(self):
         self.autorizar()
         C.avisar = lambda a, c: False
-        self.dia('2026-12-15')
+        self.dia('2027-01-11')
         self.assertTrue(C.Estado().control['parado'])
 
     def test_el_ritmo_no_pasa_de_15_por_hora(self):
@@ -117,16 +162,16 @@ class Calendario(Base):
 
     def test_repetir_el_dia_no_reenvia_y_completa_el_cupo(self):
         self.autorizar()
-        os.environ['CAMPANA_DIA'] = '2026-12-15'
+        os.environ['CAMPANA_DIA'] = '2027-01-11'
         C.orden_dia(simular=True, maximo=10, enviar=self.enviar, dormir=lambda s: None, leer=lambda e: {})
-        self.dia('2026-12-15')          # segunda tanda del mismo día
-        self.dia('2026-12-15')          # tercera: ya no queda cupo
+        self.dia('2027-01-11')          # segunda tanda del mismo día
+        self.dia('2027-01-11')          # tercera: ya no queda cupo
         self.assertEqual(len(self.enviados), 30)
         self.assertEqual(len({d for d, _ in self.enviados}), 30)
 
     def test_orden_y_plantilla_y_un_solo_destinatario(self):
         self.autorizar()
-        self.dia('2026-12-15')
+        self.dia('2027-01-11')
         self.assertEqual([d for d, _ in self.enviados], [f'club{i}@example.org' for i in range(1, 31)])
         self.assertEqual(self.enviados[6][1], 'ciclista')
         self.assertEqual(self.enviados[0][1], 'corredor')
@@ -137,49 +182,11 @@ class Calendario(Base):
         est.suprimir('club1@example.org', 'baja')
         est.suprimir('club2@example.org', 'rebote')
         est.guardar()
-        self.dia('2026-12-15')
+        self.dia('2027-01-11')
         destinos = [d for d, _ in self.enviados]
         self.assertNotIn('club1@example.org', destinos)
         self.assertNotIn('club2@example.org', destinos)
         self.assertEqual(len(destinos), 30)
-
-    def test_nada_antes_del_15_ni_despues_del_18(self):
-        self.autorizar()
-        for f in ('2026-12-14', '2026-12-19', '2026-12-20', '2026-12-22', '2027-01-07'):
-            self.dia(f)
-        self.assertEqual(self.enviados, [])
-
-    def test_el_lunes_21_como_mucho_30_aunque_venga_de_un_dia_sin_freno(self):
-        est = C.Estado()
-        self.assertEqual(C.cupo(C.dt.date(2026, 12, 21), {'cupos': {'2026-12-18': 165}}), 30)
-        self.assertEqual(C.cupo(C.dt.date(2026, 12, 21), {'cupos': {'2026-12-15': 30}, 'incidencias': ['2026-12-15']}), 30)
-
-    def test_el_lunes_21_solo_hasta_las_11(self):
-        self.assertEqual(C.hora_tope(C.dt.date(2026, 12, 21)), C.dt.time(11, 0))
-        self.assertEqual(C.hora_tope(C.dt.date(2026, 12, 18)), C.dt.time(20, 0))
-
-    def test_el_lunes_21_primero_los_originales_y_luego_los_nuevos(self):
-        self.autorizar()
-        filas = C.leer_csv('contactos')[:20]          # 20 originales…
-        filas += [{'orden': 1000 + i, 'email': f'nuevo{i}@example.org', 'nombre': f'Nuevo {i}', 'saludo': '',
-                   'categoria': '', 'provincia': '', 'plantilla': 'corredor', 'fichero': 'tanda2'} for i in range(20)]
-        C.escribir_csv('contactos', filas, C.C_CONTACTOS)
-        est = C.Estado()                               # …de los que ya salieron los 5 primeros
-        est.registro = [{'fecha_hora': '2026-12-18T10:00:00+01:00', 'dia': '2026-12-18', 'email': f'club{i}@example.org',
-                         'plantilla': 'corredor', 'resultado': 'enviado', 'detalle': ''} for i in range(1, 6)]
-        est.control['cupos'] = {'2026-12-18': 165}
-        est.guardar()
-        self.dia('2026-12-21')
-        destinos = [d for d, _ in self.enviados]
-        self.assertEqual(len(destinos), 30)
-        self.assertEqual(destinos[:15], [f'club{i}@example.org' for i in range(6, 21)], 'primero los originales')
-        self.assertEqual(destinos[15:], [f'nuevo{i}@example.org' for i in range(15)])
-
-    def test_el_viernes_sale_el_resto_si_cabe(self):
-        self.autorizar()
-        for f in ('2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'):
-            self.dia(f)
-        self.assertEqual(len(self.enviados), 355, '30 + 60 + 100 + 165 (11 h a 15 por hora)')
 
 
 class Paradas(Base):
@@ -190,12 +197,12 @@ class Paradas(Base):
             for d, _ in self.enviados[:4]:
                 est.suprimir(d, 'rebote')
             return {}
-        self.dia('2026-12-15', leer=leer)
+        self.dia('2027-01-11', leer=leer)
         self.assertEqual(len(self.enviados), 5)
         self.assertTrue(C.Estado().control['parado'])
         self.assertTrue(any('PARADA' in a for a in self.avisos))
         self.enviados.clear()
-        self.dia('2026-12-16')
+        self.dia('2027-01-12')
         self.assertEqual(self.enviados, [], 'parada = no se envía nada al día siguiente')
 
     def test_un_rebote_con_pocos_envios_no_para(self):
@@ -205,13 +212,13 @@ class Paradas(Base):
             if self.enviados:
                 est.suprimir(self.enviados[0][0], 'rebote')
             return {}
-        self.dia('2026-12-15', leer=leer)          # 1 de 30 = 3 %, no pasa del 5 %
+        self.dia('2027-01-11', leer=leer)          # 1 de 30 = 3 %, no pasa del 5 %
         self.assertEqual(len(self.enviados), 30)
         self.assertFalse(C.Estado().control['parado'])
 
     def test_rebotes_que_llegan_tarde_paran_al_dia_siguiente(self):
         self.autorizar()
-        self.dia('2026-12-15')                      # 30 enviados sin rebotes a la vista
+        self.dia('2027-01-11')                      # 30 enviados sin rebotes a la vista
         hechos = [d for d, _ in self.enviados]
         self.enviados.clear()
 
@@ -219,7 +226,7 @@ class Paradas(Base):
             for d in hechos[:4]:
                 est.suprimir(d, 'rebote')
             return {}
-        self.dia('2026-12-16', leer=leer)
+        self.dia('2027-01-12', leer=leer)
         self.assertEqual(self.enviados, [])
         self.assertTrue(C.Estado().control['parado'])
 
@@ -230,7 +237,7 @@ class Paradas(Base):
             if len(self.enviados) == 3:
                 raise C.Parada('Zoho rechaza el inicio de sesión (535)')
             return self.enviar(d, p)
-        self.dia('2026-12-15', enviar=enviar)
+        self.dia('2027-01-11', enviar=enviar)
         self.assertEqual(len(self.enviados), 3)
         est = C.Estado()
         self.assertTrue(est.control['parado'])
@@ -243,7 +250,7 @@ class Paradas(Base):
         def enviar(d, p, s=''):
             self.enviados.append((d, p))
             return ('rechazado', '550') if len(self.enviados) in (4, 5) else ('enviado', '')
-        self.dia('2026-12-15', enviar=enviar)
+        self.dia('2027-01-11', enviar=enviar)
         self.assertEqual(len(self.enviados), 5)
         self.assertTrue(C.Estado().control['parado'])
 
@@ -252,23 +259,23 @@ class Paradas(Base):
         est = C.Estado()
         est.control['parado'] = True
         est.guardar()
-        self.dia('2026-12-15')
+        self.dia('2027-01-11')
         self.assertEqual(self.enviados, [])
         C.orden_reanudar(leer=lambda e: {})
-        self.dia('2026-12-15')
+        self.dia('2027-01-11')
         self.assertEqual(len(self.enviados), 30)
 
     def test_falsa_alarma_reanuda_y_el_cupo_sube_a_60(self):
         self.autorizar()
-        self.dia('2026-12-15')
-        self.dia('2026-12-15', leer=lambda e: {'zoho': 1})
+        self.dia('2027-01-11')
+        self.dia('2027-01-11', leer=lambda e: {'zoho': 1})
         self.assertTrue(C.Estado().control['parado'])
         with self.assertRaises(SystemExit):
             C.orden_falsa_alarma(leer=lambda e: {'zoho': 1})
         self.assertTrue(C.Estado().control['parado'], 'con otro aviso de Zoho no se reanuda')
         C.orden_falsa_alarma(leer=lambda e: {'zoho': 0})
         self.enviados.clear()
-        self.dia('2026-12-16')
+        self.dia('2027-01-12')
         self.assertEqual(len(self.enviados), 60)
 
 
@@ -454,6 +461,7 @@ Queremos 40 pulseras, 20 rojas y 20 moradas.''')
                 C.tratar(est, m, CONOCIDOS, cuenta)
                 self.assertEqual(est.supresion, [], 'una respuesta NO es una baja')
                 self.assertEqual(len(avisos), 1)
+                self.assertEqual(est.control['contestaron'], ['info@asocia.example.org'])
                 self.assertIn('POSIBLE PEDIDO', avisos[0][0])
                 self.assertIn('info@asocia.example.org', avisos[0][1])
                 C.tratar(est, msg('From: info@asocia.example.org\nTo: clubes@codylife.net\nSubject: RE: x\n\nBAJA'), CONOCIDOS, cuenta)
@@ -565,11 +573,11 @@ class Freno(Base):
 
     def test_un_solo_bloqueo_para_y_no_sube_el_cupo(self):
         self.autorizar()
-        self.dia('2026-12-15', leer=lambda e: {'bloqueo': 1 if self.enviados else 0})
+        self.dia('2027-01-11', leer=lambda e: {'bloqueo': 1 if self.enviados else 0})
         self.assertEqual(len(self.enviados), 5)
         est = C.Estado()
         self.assertTrue(est.control['parado'])
-        self.assertIn('2026-12-15', est.control['incidencias'])
+        self.assertIn('2027-01-11', est.control['incidencias'])
 
     def test_no_se_reanuda_con_algo_sin_revisar(self):
         est = C.Estado()
@@ -597,7 +605,7 @@ class Freno(Base):
             for d, _ in self.enviados[:2]:
                 est.suprimir(d, 'rebote-dudoso')
             return {}
-        self.dia('2026-12-15', leer=leer)
+        self.dia('2027-01-11', leer=leer)
         self.assertEqual(len(self.enviados), 5)
         self.assertTrue(C.Estado().control['parado'])
 
@@ -634,7 +642,7 @@ class ImapFalso:
 class Carpetas(Base):
     def leer(self, carpetas):
         est = C.Estado()
-        est.registro = [{'fecha_hora': '', 'dia': '2026-12-15', 'email': 'info@asocia.example.org', 'plantilla': '',
+        est.registro = [{'fecha_hora': '', 'dia': '2027-01-11', 'email': 'info@asocia.example.org', 'plantilla': '',
                          'resultado': 'enviado', 'detalle': ''}]
         falso = ImapFalso(carpetas)
         antes, pw = C.imaplib.IMAP4_SSL, C.contrasena_zoho
@@ -675,7 +683,7 @@ class Mensaje(unittest.TestCase):
             self.assertIsNone(m.get('Bcc'))
             self.assertEqual(m['From'], 'Codylife <clubes@codylife.net>')
             self.assertEqual(C.CUENTA, 'asociaciones@codylife.net', 'se entra con la cuenta; clubes@ es alias')
-            self.assertEqual(m['Subject'], 'El regalo de Reyes para los socios de vuestro club: desde 5,45 € por socio')
+            self.assertEqual(m['Subject'], 'Codylife cumple 15 años: precio especial para los socios de vuestro club, desde 5,45 €')
             self.assertEqual(m['List-Unsubscribe'], '<mailto:clubes@codylife.net?subject=BAJA>')
             tipos = [x.get_content_type() for x in m.walk()]
             self.assertEqual(tipos, ['multipart/alternative', 'text/plain', 'multipart/related', 'text/html',
@@ -688,7 +696,12 @@ class Mensaje(unittest.TestCase):
                 self.assertIn('BAJA', parte)
                 self.assertIn('Pedido mínimo 10', parte)
                 self.assertIn('Se aplica el precio del tramo alcanzado', parte)
-                self.assertIn('martes 22 de diciembre', parte)
+                self.assertIn('Promoción válida hasta el 28 de febrero de 2027', re.sub(r'<[^>]+>', '', parte))
+                self.assertIn('En 2027 Codylife cumple 15 años protegiendo a personas con un simple QR, y queremos celebrarlo con los clubes deportivos.', parte)
+                self.assertIn('Celebramos 15 años con un precio especial para vuestro club: desde 5,45 € y envío gratis',
+                              re.sub(r'<[^>]+>', '', parte))
+                self.assertNotRegex(parte + m['Subject'], r'(?i)reyes|navidad|navide|regal|diciembre|🎁|🎄')
+                self.assertIn('8,95 €', parte)
                 self.assertIn('662 695 679', parte)
                 self.assertNotIn('[NOMBRE', parte)
             self.assertIn('href="mailto:clubes@codylife.net?subject=Pedido', html, 'el botón contesta a clubes@')
