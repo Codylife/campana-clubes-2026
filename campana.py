@@ -668,6 +668,31 @@ def para_clubes(msg):
     return REMITE in cab.lower()
 
 
+def destinatarios_devuelto(msg):
+    """A quién iba el correo devuelto: el informe DSN o X-Failed-Recipients; si no, el motivo. Vacío si no se sabe."""
+    d = set()
+    for p in msg.walk():
+        if p.get_content_type() == 'message/delivery-status':
+            for b in (p.get_payload() if isinstance(p.get_payload(), list) else []):
+                d |= {x.lower() for x in RE_CORREO.findall(
+                    str(b.get('Final-Recipient', '') or b.get('Original-Recipient', '')))}
+    for h in msg.get_all('X-Failed-Recipients', []) or []:
+        d |= {x.lower() for x in RE_CORREO.findall(str(h))}
+    if not d:
+        d = {x.lower() for x in RE_CORREO.findall(diagnostico_de(msg))}
+    return {x for x in d if not re.search(r'@(codylife\.(net|com)|([\w-]+\.)*zoho\.\w+)$', x)
+            and not re.match(r'(mailer-daemon|postmaster|mail-daemon|mailerdaemon)@', x)}
+
+
+def es_de_mi_lista(est, msg, conocidos):
+    """El buzón es COMPARTIDO entre clubes y asociaciones (dos paradas falsas, 22/12): un rebote solo
+    cuenta para parar si iba a alguien de la lista de ESTA campaña. Si no se sabe a quién iba, cuenta."""
+    dest = destinatarios_devuelto(msg)
+    lista = ({x.lower() for x in conocidos} | {c['email'].lower() for c in est.contactos}
+             | {s['email'].lower() for s in est.supresion})
+    return not dest or bool(dest & lista)
+
+
 def tratar(est, msg, conocidos, cuenta):
     """Aplica lo que dice un correo del buzón: rebote y BAJA suprimen; una respuesta avisa.
 
@@ -678,9 +703,9 @@ def tratar(est, msg, conocidos, cuenta):
         clase, quienes = 'otro', []
     cuenta[clase] += 1
     motivo = {'rebote': 'rebote', 'baja': 'baja'}.get(clase)
-    if clase != 'zoho' and es_devuelto(msg):       # un bloqueo para vaya a quien vaya: el dominio es el mismo
+    if clase != 'zoho' and es_devuelto(msg):
         tipo = tipo_devuelto(msg)
-        cuenta['bloqueo'] += tipo == 'bloqueo'
+        cuenta['bloqueo'] += tipo == 'bloqueo' and es_de_mi_lista(est, msg, conocidos)
         if clase == 'rebote':
             motivo = MOTIVO_DEVUELTO[tipo]
     for q in quienes:
@@ -998,6 +1023,14 @@ def orden_revisar():
             pass
 
 
+def huella_correo(correo):
+    """Huella de una dirección para el log público: HMAC con la clave de la campaña, 12 caracteres.
+    Solo quien tiene la clave puede cruzarla con las listas; la dirección no sale nunca."""
+    import hmac
+    import hashlib
+    return hmac.new(_clave_env()['CAMPANA_CLAVE'].encode(), correo.lower().encode(), hashlib.sha256).hexdigest()[:12]
+
+
 def orden_devueltos():
     """Solo lectura: el motivo de cada correo devuelto desde el 14/12, para leerlo en el log PÚBLICO.
 
@@ -1027,7 +1060,9 @@ def orden_devueltos():
                 prov = sorted({p for p in proveedores if p in t.lower()})
                 t = RE_CORREO.sub('(dirección)', t)
                 t = re.sub(r'\b\d{1,3}(\.\d{1,3}){3}\b', '(IP)', RE_D_SERVIDOR.sub('(servidor)', t))
+                huellas = ', '.join(huella_correo(x) for x in sorted(destinatarios_devuelto(m))) or 'ninguno'
                 print(f'== {m.get("Date", "")} | {carpeta} | para clubes@: {para_clubes(m)}'
+                      f' | destinatario (huella): {huellas}'
                       f' | clasificado: {tipo_devuelto(m)} | proveedores nombrados: {", ".join(prov) or "ninguno"}')
                 print('   ' + t[:700])
     finally:
