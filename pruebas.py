@@ -531,6 +531,7 @@ class Freno(Base):
              '550 No such user here (mx1.antispam.example)',
              # Los dos rebotes reales del 22/12 (campaña de asociaciones, mismo buzón): direcciones muertas
              'ERROR CODE :554 - 5.7.1 <x@y.example>: Relay access denied',
+             '451 4.4.4 Mail received as unauthenticated, incoming to a recipient domain configured in a hosted tenant which has no mail-enabled subscriptions. ATTR5',
              'ERROR CODE :550 - 5.1.1 The email account that you tried to reach does not exist. Please try 5.1.1 double-checking']
     BLOQUEO = ['554 -  5.1.8 Sender Address Blocked',
                '550 5.7.1 Unfortunately, messages from [136.143.169.17] weren\'t sent. Part of their network is on our block list (S3140).',

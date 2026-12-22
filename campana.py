@@ -519,6 +519,9 @@ RE_D_BLOQUEO_PALABRAS = re.compile(
     r'|\bRBL\b|DNSBL|\bSPF\b|\bDKIM\b|\bDMARC\b|unauthenticated|suspicious|\bvirus|\bmalware|\bphish'
     r'|content (was )?reject|\bbanned\b|\bsuspended sender|\bS31[45]0\b', re.I)
 RE_D_LISTAS = re.compile(r'spamhaus|spamcop', re.I)
+# Microsoft 365 cuando el dominio del destinatario no tiene ningún buzón dado de alta (22/12, paró
+# asociaciones): dice «unauthenticated», pero es un destino muerto, no un bloqueo de nuestro envío.
+RE_D_SIN_BUZONES = re.compile(r'no mail-enabled subscriptions', re.I)
 RE_D_BUZON = re.compile(
     r'\b5\.1\.(1|10)\b|\b5\.2\.2\b'
     r'|user unknown|unknown (user|recipient|mailbox|address)|(user|recipient|mailbox|address) unknown'
@@ -565,6 +568,8 @@ def tipo_devuelto(msg):
     t = diagnostico_de(msg)
     if RE_D_LISTAS.search(t):
         return 'bloqueo'
+    if RE_D_SIN_BUZONES.search(t):
+        return 'buzon'
     t = RE_D_SERVIDOR.sub(' ', RE_CORREO.sub(' ', t))     # «mx.antispam.example» no es un rechazo por spam
     # Orden (22/12, como en la campaña de asociaciones): primero las PALABRAS de bloqueo; luego la
     # dirección muerta; y solo al final los códigos sueltos (un «554 5.7.1 Relay access denied» es un
