@@ -21,7 +21,7 @@ on:
       orden:
         description: 'estado · buzon · dia · reanudar · prueba-avisos (las dos versiones a CAMPANA_AVISOS_A)'
         type: choice
-        options: [estado, revisar, buzon, dia, reanudar, falsa-alarma, prueba-avisos, mailtester]
+        options: [estado, revisar, devueltos, buzon, dia, reanudar, falsa-alarma, prueba-avisos, mailtester]
         default: estado
       destino:
         description: 'Solo para mailtester: la dirección que da mail-tester.com (…@srvN.mail-tester.com)'

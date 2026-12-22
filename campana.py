@@ -992,6 +992,45 @@ def orden_revisar():
             pass
 
 
+def orden_devueltos():
+    """Solo lectura: el motivo de cada correo devuelto desde el 14/12, para leerlo en el log PÚBLICO.
+
+    Direcciones y servidores tapados; del servidor solo se dice el proveedor si es uno conocido."""
+    proveedores = ('google', 'outlook', 'hotmail', 'microsoft', 'yahoo', 'zoho', 'serviciodecorreo', 'ionos',
+                   '1and1', 'ovh', 'arsys', 'dinahosting', 'cdmon', 'hostinger', 'webempresa', 'raiolanetworks',
+                   'telefonica', 'movistar', 'orange', 'vodafone', 'gmx', 'icloud', 'apple', 'proofpoint',
+                   'mimecast', 'barracuda', 'spamhaus', 'spamcop')
+    im = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PUERTO, ssl_context=ssl.create_default_context())
+    try:
+        im.login(CUENTA, contrasena_zoho())
+        for carpeta in CARPETAS:
+            if im.select(f'"{carpeta}"', readonly=True)[0] != 'OK':
+                print(f'{carpeta}: NO SE PUDO ABRIR')
+                continue
+            _, d = im.uid('search', None, 'SINCE 14-Dec-2026')
+            for u in (d[0].split() if d and d[0] else []):
+                _, x = im.uid('fetch', u.decode(), '(BODY.PEEK[])')
+                crudo = next((y[1] for y in x if isinstance(y, tuple)), None)
+                if not crudo:
+                    print(f'{carpeta}: un correo NO SE PUDO LEER')
+                    continue
+                m = email.message_from_bytes(crudo, policy=email.policy.default)
+                if not es_devuelto(m):
+                    continue
+                t = diagnostico_de(m)
+                prov = sorted({p for p in proveedores if p in t.lower()})
+                t = RE_CORREO.sub('(dirección)', t)
+                t = re.sub(r'\b\d{1,3}(\.\d{1,3}){3}\b', '(IP)', RE_D_SERVIDOR.sub('(servidor)', t))
+                print(f'== {m.get("Date", "")} | {carpeta} | para clubes@: {para_clubes(m)}'
+                      f' | clasificado: {tipo_devuelto(m)} | proveedores nombrados: {", ".join(prov) or "ninguno"}')
+                print('   ' + t[:700])
+    finally:
+        try:
+            im.logout()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def orden_importar(fichero):
     """Añade los clubes de un CSV ya filtrado (email,nombre,saludo,categoria,provincia,plantilla).
 
@@ -1094,6 +1133,8 @@ def main(a):
         orden_falsa_alarma()
     elif o == 'revisar':
         orden_revisar()
+    elif o == 'devueltos':
+        orden_devueltos()
     elif o == 'reanudar':
         orden_reanudar()
     else:
