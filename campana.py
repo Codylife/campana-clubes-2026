@@ -526,7 +526,8 @@ RE_D_BUZON = re.compile(
     r'|\b(user|mailbox|address|account|recipient)\b[^\n]{0,80}?\b(not found|does ?n.?t exist|does not exist|'
     r'unavailable|couldn.t be found|could not be found|is disabled|is inactive)'
     r'|(mailbox|inbox|buz[oó]n)( is| est[aá])? (full|lleno)|over ?quota|quota (is )?exceeded|exceeded[^\n]{0,30}quota'
-    r'|out of storage|(buz[oó]n|usuario|direcci[oó]n|cuenta)\b[^\n]{0,60}\bno existe', re.I)
+    r'|out of storage|(buz[oó]n|usuario|direcci[oó]n|cuenta)\b[^\n]{0,60}\bno existe'
+    r'|relay access denied|relaying denied|relay not permitted', re.I)
 RE_D_COPIA = re.compile(r'^\s*-{3,}.*(copy|copia|original|returned|header|message).*$|^(return-path|received):', re.I | re.M)
 RE_D_SERVIDOR = re.compile(r'\b[\w\-]+(\.[\w\-]+)*\.[a-z]{2,}\b', re.I)
 
@@ -565,9 +566,14 @@ def tipo_devuelto(msg):
     if RE_D_LISTAS.search(t):
         return 'bloqueo'
     t = RE_D_SERVIDOR.sub(' ', RE_CORREO.sub(' ', t))     # «mx.antispam.example» no es un rechazo por spam
-    if RE_D_BLOQUEO.search(t) or RE_D_BLOQUEO_PALABRAS.search(t):
+    # Orden (22/12, como en la campaña de asociaciones): primero las PALABRAS de bloqueo; luego la
+    # dirección muerta; y solo al final los códigos sueltos (un «554 5.7.1 Relay access denied» es un
+    # servidor que no acepta esa dirección, no un bloqueo de nuestro envío).
+    if RE_D_BLOQUEO_PALABRAS.search(t):
         return 'bloqueo'
-    return 'buzon' if RE_D_BUZON.search(t) else 'dudoso'
+    if RE_D_BUZON.search(t):
+        return 'buzon'
+    return 'bloqueo' if RE_D_BLOQUEO.search(t) else 'dudoso'
 
 
 MOTIVO_DEVUELTO = {'buzon': 'rebote', 'dudoso': 'rebote-dudoso', 'bloqueo': 'bloqueo'}
