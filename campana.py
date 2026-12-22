@@ -1064,7 +1064,7 @@ def orden_devueltos():
                 print(f'== {m.get("Date", "")} | {carpeta} | para clubes@: {para_clubes(m)}'
                       f' | destinatario (huella): {huellas}'
                       f' | clasificado: {tipo_devuelto(m)} | proveedores nombrados: {", ".join(prov) or "ninguno"}')
-                print('   ' + t[:700])
+                print('   ' + t[:2500])
     finally:
         try:
             im.logout()
