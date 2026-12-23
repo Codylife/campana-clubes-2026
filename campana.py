@@ -262,10 +262,10 @@ def fecha_hoy():
 # ─── Composición y envío ───────────────────────────────────────────────────────────────────
 
 ALT_CABECERA = {
-    'ciclista': 'Ciclista en el suelo junto a su bicicleta, con su pulsera Codylife Sport',
-    'corredor': 'Corredor en el suelo con su pulsera Codylife Sport',
+    'ciclista': 'Ciclista en el suelo junto a su bicicleta, con su identificador Codylife Sport',
+    'corredor': 'Corredor en el suelo con su identificador Codylife Sport',
 }
-IMAGENES = (('cabecera', 'cabecera-{plantilla}.jpg'), ('pulseras', 'pulseras.jpg'), ('ficha', 'ficha.jpg'))
+IMAGENES = (('cabecera', 'cabecera-{plantilla}.jpg'), ('identificadores', 'identificadores.jpg'), ('ficha', 'ficha.jpg'))
 
 
 def saludo_de(contacto_saludo):

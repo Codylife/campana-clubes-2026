@@ -17,6 +17,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import campana as C  # noqa: E402
+# Mismo cifrado con menos vueltas: con las 200.000 de verdad la batería tardaba 14 minutos.
+C.OPENSSL = [('1000' if x == '200000' else x) for x in C.OPENSSL]
 
 N_CONTACTOS = 400
 
@@ -787,6 +789,17 @@ class Cifrado(Base):
         for f in os.listdir(self.tmp.name):
             with open(os.path.join(self.tmp.name, f), 'rb') as fh:
                 self.assertNotIn(b'example.org', fh.read())
+
+
+class Textos(unittest.TestCase):
+    def test_siempre_identificador_nunca_pulsera(self):
+        """Regla de Juan para todo texto a clientes (23/12). También los nombres de las fotos: algunos programas los enseñan."""
+        for plantilla in ('ciclista', 'corredor'):
+            m = C.componer('info@club.example.org', plantilla)
+            textos = [m['Subject']] + [p.get_content() for p in m.walk() if p.get_content_maintype() == 'text'] + [f'{p.get_filename()} {p["Content-ID"]}' for p in m.walk()]
+            self.assertGreaterEqual(len(textos), 3)
+            for t in textos:
+                self.assertNotRegex(t.lower(), r'pulser|brazalet')
 
 
 if __name__ == '__main__':
