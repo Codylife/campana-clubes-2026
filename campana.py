@@ -531,7 +531,12 @@ RE_D_BUZON = re.compile(
     r'|(mailbox|inbox|buz[oó]n)( is| est[aá])? (full|lleno)|over ?quota|quota (is )?exceeded|exceeded[^\n]{0,30}quota'
     r'|out of storage|(buz[oó]n|usuario|direcci[oó]n|cuenta)\b[^\n]{0,60}\bno existe'
     r'|relay access denied|relaying denied|relay not permitted', re.I)
-RE_D_COPIA = re.compile(r'^\s*-{3,}.*(copy|copia|original|returned|header|message).*$|^(return-path|received):', re.I | re.M)
+RE_D_COPIA = re.compile(r'^\s*-{3,}.*(copy|copia|original|returned|header|message).*$|^(return-path|received):'
+                       r'|original message headers:', re.I | re.M)     # Microsoft 365 pega ahí NUESTRAS cabeceras (23/12)
+# Zoho antepone a CUALQUIER rechazo una frase de relleno: «The reason for rejection can include email policies or
+# restrictions, anti-spam policies, and invalid email address or domain». No dice nada de este correo, y paró la
+# campaña el 23/12 por un buzón de Hotmail que no existe. Se quita: manda lo que dijo el servidor del destinatario.
+RE_D_GENERICO = re.compile(r'(the )?reasons? for (the )?(rejection|delay|failure|delivery failure) (can|may|could|might) (include|be)\b[^.]*\.', re.I)
 RE_D_SERVIDOR = re.compile(r'\b[\w\-]+(\.[\w\-]+)*\.[a-z]{2,}\b', re.I)
 
 
@@ -544,7 +549,7 @@ def diagnostico_de(msg):
         if ct in ('message/rfc822', 'text/rfc822-headers'):
             return
         if ct == 'message/delivery-status':
-            partes.append(str(p))
+            partes.append(re.split('original message headers:', str(p), maxsplit=1, flags=re.I)[0])
         elif p.is_multipart():
             for h in p.get_payload():
                 ver(h)
@@ -552,7 +557,7 @@ def diagnostico_de(msg):
             c = _contenido(p)
             partes.append(RE_D_COPIA.split(re.sub(r'<[^>@]+>', ' ', c) if ct == 'text/html' else c, maxsplit=1)[0])
     ver(msg)
-    return re.sub(r'\s+', ' ', ' '.join(partes))
+    return RE_D_GENERICO.sub(' ', re.sub(r'\s+', ' ', ' '.join(partes)))
 
 
 def es_devuelto(msg):

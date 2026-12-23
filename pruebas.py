@@ -641,6 +641,29 @@ Subject: Undelivered Mail Returned to Sender
         self.assertTrue(C.Estado().control['parado'])
 
 
+ZOHO_23_12 = """Delivery failed as the recipient server rejected the email. The recipient server rejected the email. The reason for
+rejection can include email policies or restrictions, anti-spam policies, and invalid email address or domain. Learn more
+about the reasons for email delivery failure. """
+
+
+class FraseDeRelleno(unittest.TestCase):
+    """23/12: la frase genérica de Zoho paró la campaña por un buzón que no existe."""
+    def tipo(self, motivo):
+        return C.tipo_devuelto(devuelto(ZOHO_23_12 + motivo))
+
+    def test_manda_lo_que_dice_el_servidor(self):
+        self.assertEqual(self.tipo('550 5.5.0 Requested action not taken: mailbox unavailable (S2017062302).'), 'buzon')
+        self.assertEqual(self.tipo('550 5.1.1 User unknown in virtual mailbox table'), 'buzon')
+        self.assertEqual(self.tipo('554 5.2.2 mailbox full'), 'lleno' if hasattr(C, 'RE_D_LLENO') else 'buzon')
+        self.assertEqual(self.tipo('421 4.4.1 Host not reachable'), 'dudoso')
+
+    def test_un_bloqueo_de_verdad_sigue_parando(self):
+        for motivo in ('550 5.7.1 Message rejected as spam', '550 5.7.1 Unfortunately, messages from [1.2.3.4] were not sent. block list (S3140)',
+                       '554 5.7.1 Service unavailable; Client host blocked using Spamhaus', '421 4.7.0 our system has detected an unusual rate of unsolicited mail',
+                       '550 5.7.26 unauthenticated sender, DMARC policy', '550 anti-spam policy violation'):
+            self.assertEqual(self.tipo(motivo), 'bloqueo', motivo)
+
+
 class ImapFalso:
     """Un buzón con carpetas; guarda qué se ha leído."""
     def __init__(self, carpetas):
