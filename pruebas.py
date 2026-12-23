@@ -823,6 +823,17 @@ class Textos(unittest.TestCase):
             self.assertGreaterEqual(len(textos), 3)
             for t in textos:
                 self.assertNotRegex(t.lower(), r'pulser|brazalet')
+                self.assertNotIn('es perfecta', t)          # en femenino hablaba de «la pulsera»
+
+    def test_los_otros_idiomas_estan_preparados_y_no_se_envian(self):
+        import glob
+        fs = glob.glob(os.path.join(C.AQUI, 'idiomas', '*.txt'))
+        self.assertEqual(len(fs), 2)
+        for f in fs:
+            t = open(f, encoding='utf-8').read()
+            self.assertNotRegex(t.lower(), r'pulser|polser|pulseir|bracelet')
+            self.assertIn('«BAJA»', t)
+        self.assertNotIn('idiomas', open(os.path.join(C.AQUI, 'campana.py'), encoding='utf-8').read())
 
 
 if __name__ == '__main__':
