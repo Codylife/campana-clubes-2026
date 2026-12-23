@@ -724,7 +724,8 @@ class CarpetaIlegible(Exception):
     """No se pudo abrir una carpeta del buzón: se para en error, nunca se da por vacía."""
 
 
-CARPETAS = ('INBOX', 'Notification', 'Correo no deseado')     # Zoho reparte ahí los devueltos
+# Zoho reparte los devueltos; desde el 23/12 un filtro de Juan los lleva a «Rebotes».
+CARPETAS = ('INBOX', 'Notification', 'Correo no deseado', 'Rebotes')
 
 
 def leer_buzon(est):

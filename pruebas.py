@@ -688,15 +688,15 @@ class Carpetas(Base):
         return est, primera
 
     def test_ve_un_bloqueo_en_cualquiera_de_las_tres(self):
-        for carpeta in ('INBOX', 'Notification', 'Correo no deseado'):
+        for carpeta in ('INBOX', 'Notification', 'Correo no deseado', 'Rebotes'):
             with self.subTest(carpeta=carpeta):
-                c = {'INBOX': {}, 'Notification': {}, 'Correo no deseado': {}}
+                c = {'INBOX': {}, 'Notification': {}, 'Correo no deseado': {}, 'Rebotes': {}}
                 c[carpeta] = {7: devuelto('550 5.7.1 blocked', de='MAILER-DAEMON@mx.example.com')}
                 _, cuenta = self.leer(c)
                 self.assertEqual(cuenta['bloqueo'], 1)
 
     def test_cada_carpeta_lleva_su_marca(self):
-        est, _ = self.leer({'INBOX': {9: devuelto(Freno.LLENO)}, 'Notification': {2: devuelto(Freno.LLENO)}, 'Correo no deseado': {}})
+        est, _ = self.leer({'INBOX': {9: devuelto(Freno.LLENO)}, 'Notification': {2: devuelto(Freno.LLENO)}, 'Correo no deseado': {}, 'Rebotes': {}})
         self.assertEqual(est.control['ultimo_uid'], 9)
         self.assertEqual(est.control['carpetas']['Notification']['ultimo_uid'], 2)
 
