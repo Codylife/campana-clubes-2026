@@ -7,10 +7,10 @@ Copia del motor de `Codylife/campana-navidad-2026` (asociaciones), con su propio
 - **Riesgo sobre las fichas:** ninguno directo: otro dominio, Zoho, otro repositorio. El correo **no
   menciona el dominio de las fichas** (decisión de Juan, 13/12: protege los correos de SOS y de aviso).
 - **Promoción de los 15 años (Juan, 16/12/2026):** sustituye a la de Reyes. Válida hasta el 28/02/2027.
-- **Calendario:** lun 11/01/2027 desde las 9:00, como mucho 60 al día y 15 por hora, a los clubes que no
+- **Calendario:** lun 11/01/2027 desde las 9:00, como mucho 30 al día (Juan, 23/12) y 15 por hora, a los clubes que no
   han recibido nada. **Desde el lun 18/01**, la versión nueva a los 64 que recibieron la de Reyes el 15 y
   el 16/12, salvo quien haya rebotado, pedido BAJA o contestado. Nada después del 29/01 (días de margen).
-  Un día solo sube de escalón si el anterior no tuvo rechazo ni aviso de Zoho.
+  A ese ritmo, los nuevos acaban el lun 18 y la segunda ronda, hacia el mié 20.
 - **Sin autorización** no sale nada a los clubes, pero se sigue leyendo el buzón y avisando de los pedidos.
 - **Asociaciones** (misma cuenta de Zoho): termina el 7/01, así que no coinciden.
 - **Versiones:** `ciclista` (ciclismo y triatlón) y `corredor` (el resto). Imágenes incrustadas (cid).

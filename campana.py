@@ -2,7 +2,7 @@
 """Campaña Codylife Sport a clubes deportivos (15 años de Codylife, enero de 2027), desde clubes@codylife.net (Zoho Europa).
 
 Copia del motor de campana-navidad-2026 (asociaciones) con estos cambios:
-  · Calendario: desde el lun 11/01/2027, 60 al día como mucho; desde el lun 18/01, segunda ronda.
+  · Calendario: desde el lun 11/01/2027, 30 al día como mucho; desde el lun 18/01, segunda ronda.
   · Saludo con el nombre del club («Hola:» a secas si no hay nombre fiable).
   · Dos versiones: «ciclista» (ciclismo y triatlón) y «corredor» (el resto). Imágenes incrustadas.
   · Solo «BAJA» es baja. Cualquier otra respuesta de una persona es un POSIBLE PEDIDO: avisa al
@@ -70,11 +70,11 @@ TZ = ZoneInfo('Europe/Madrid')
 # Ritmo del 11/12/2026, tras el bloqueo de Zoho por velocidad (50 en menos de una hora).
 # Laborables de 9:00 a 20:00 de España y nunca más de 15 por hora (pausa mínima de 240 s).
 # El cupo sube un escalón por día SOLO si el anterior no tuvo rechazos ni avisos de Zoho.
-# Promoción de los 15 años (decisión de Juan, 16/12/2026): como mucho 60 al día desde el lunes
-# 11/01/2027. Primero los clubes que no han recibido nada. Desde el lunes 18/01, la segunda ronda:
+# Promoción de los 15 años (decisión de Juan, 16/12/2026), desde el lunes 11/01/2027. Como mucho 30
+# al día, sin subir (Juan, 23/12/2026: antes eran 60; Zoho Mail no admite envíos en serie). Primero los clubes que no han recibido nada. Desde el lunes 18/01, la segunda ronda:
 # la versión nueva a quienes recibieron la de Reyes (15 y 16/12), salvo rebotes, BAJA o contestados.
 # Los días de margen hasta el 29/01 son solo por si una parada retrasa el calendario.
-ESCALA = [30, 60]
+ESCALA = [30]
 PRIMER_DIA = dt.date(2027, 1, 11)
 SEGUNDA_RONDA = dt.date(2027, 1, 18)
 ULTIMO_DIA = dt.date(2027, 1, 29)

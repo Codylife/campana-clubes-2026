@@ -79,8 +79,8 @@ class Calendario(Base):
     def test_el_calendario_de_enero(self):
         self.autorizar()
         for fecha, n in {'2026-12-16': 0, '2026-12-17': 0, '2026-12-18': 0, '2026-12-21': 0, '2027-01-08': 0,
-                         '2027-01-11': 30, '2027-01-12': 60, '2027-01-13': 60, '2027-01-16': 0, '2027-01-17': 0,
-                         '2027-01-18': 60, '2027-02-01': 0}.items():
+                         '2027-01-11': 30, '2027-01-12': 30, '2027-01-13': 30, '2027-01-16': 0, '2027-01-17': 0,
+                         '2027-01-18': 30, '2027-02-01': 0}.items():
             antes = len(self.enviados)
             self.dia(fecha)
             self.assertEqual(len(self.enviados) - antes, n, fecha)
@@ -98,7 +98,7 @@ class Calendario(Base):
             est.suprimir(f'club{i}@example.org', 'rebote')
         est.guardar()
 
-    def test_151_en_la_primera_semana_y_los_de_reyes_el_18(self):
+    def test_30_al_dia_primero_los_151_nuevos_y_despues_los_de_reyes(self):
         self.como_esta_de_verdad()
         est = C.Estado()
         est.suprimir('club1@example.org', 'baja')
@@ -110,21 +110,21 @@ class Calendario(Base):
             self.dia(f'2027-01-{d}')
             por_dia[d] = [x for x, _ in self.enviados[antes:]]
         self.assertEqual({d: len(v) for d, v in por_dia.items()},
-                         {'11': 60, '12': 60, '13': 31, '14': 0, '15': 0, '18': 60, '19': 0, '20': 0, '21': 0})
-        primera = por_dia['11'] + por_dia['12'] + por_dia['13']
+                         {'11': 30, '12': 30, '13': 30, '14': 30, '15': 30, '18': 30, '19': 30, '20': 1, '21': 0})
+        todos = [x for v in por_dia.values() for x in v]; primera = todos[:151]
         self.assertEqual(primera, [f'club{i}@example.org' for i in range(65, 216)], 'primero, los que no han recibido nada')
-        self.assertEqual(set(por_dia['18']), {f'club{i}@example.org' for i in range(1, 65) if i not in (1, 2, 40, 50)})
+        self.assertEqual(set(todos[151:]), {f'club{i}@example.org' for i in range(1, 65) if i not in (1, 2, 40, 50)})
         self.assertEqual(len({d for d, _ in self.enviados}), len(self.enviados), 'nadie recibe dos veces la versión nueva')
         self.assertEqual([a for a in self.avisos if a == 'Campaña terminada'], ['Campaña terminada'], 'una vez y al final')
 
-    def test_si_nadie_contesta_los_dos_ultimos_salen_el_19(self):
+    def test_si_nadie_contesta_acaba_el_20(self):
         self.como_esta_de_verdad()
         n = []
-        for d in ('11', '12', '13', '18', '19', '20'):
+        for d in ('11', '12', '13', '14', '15', '18', '19', '20', '21'):
             antes = len(self.enviados)
             self.dia(f'2027-01-{d}')
             n.append(len(self.enviados) - antes)
-        self.assertEqual(n, [60, 60, 31, 60, 2, 0])
+        self.assertEqual(n, [30, 30, 30, 30, 30, 30, 30, 3, 0])
 
     def test_sin_autorizacion_se_sigue_leyendo_el_buzon(self):
         leido = []
@@ -267,7 +267,7 @@ class Paradas(Base):
         self.dia('2027-01-11')
         self.assertEqual(len(self.enviados), 30)
 
-    def test_falsa_alarma_reanuda_y_el_cupo_sube_a_60(self):
+    def test_falsa_alarma_reanuda_y_el_cupo_sigue_en_30(self):
         self.autorizar()
         self.dia('2027-01-11')
         self.dia('2027-01-11', leer=lambda e: {'zoho': 1})
@@ -278,7 +278,7 @@ class Paradas(Base):
         C.orden_falsa_alarma(leer=lambda e: {'zoho': 0})
         self.enviados.clear()
         self.dia('2027-01-12')
-        self.assertEqual(len(self.enviados), 60)
+        self.assertEqual(len(self.enviados), 30)
 
 
 CONOCIDOS = {'info@asocia.example.org', 'otra@example.org'}
